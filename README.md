@@ -1,29 +1,24 @@
-# testing_codex
+# Atlas · Toys → Hive Leveler
 
-[main_testing.txt](main_testing.txt) là bản thử ngoại tuyến của Hive Leveler đã gộp HivePlanner. Phần đầu tệp so sánh công thức dự toán cũ và mới. Cuối tệp giữ nguyên [bản nguồn 75d2c1e](https://github.com/zilimallo/glbo_ac/blob/75d2c1ebadb169d39f48c3bc58bc4c6348d02687/main_testing.txt) trong một khối chú thích để đối chiếu. Chỉ phần dự toán chạy. Không có kết nối Roblox, lệnh di chuyển, mua hàng hay cho ong ăn.
+Bản thử giao diện trong **Roblox Studio**. Mở thẳng mục **Toys → Hive Leveler**, dùng cùng kiểu cửa sổ, thanh tab và khung thu gọn của [main_testing bản 75d2c1e](https://github.com/zilimallo/glbo_ac/blob/75d2c1ebadb169d39f48c3bc58bc4c6348d02687/main_testing.txt). Bản này giới hạn ở Home và Toys, chỉ dùng dữ liệu mẫu hoặc số bạn nhập. Không truy cập tài khoản game, điều khiển nhân vật, mua hoặc cho ăn.
 
-## Thử với dữ liệu mẫu
+## Mở bản thử
 
-Tải tệp về máy. Nếu GitHub không hiển thị toàn bộ tệp vì dung lượng lớn, dùng **Download raw file**. Có thể dùng Lua 5.4 với lệnh `lua main_testing.txt` trong thư mục chứa tệp. Không cần cài thêm thư viện.
+Trong một dự án Roblox Studio của bạn, tạo **LocalScript** trong **StarterGui**, thay nội dung bằng [main_testing.txt](main_testing.txt) rồi bấm **Play**. Dùng Play để có giao diện người chơi. Bản này chỉ chạy ở client trong Studio.
 
-Mỗi lần nạp, chương trình in ba dự toán độc lập và một lịch trình mô phỏng. Mỗi dự toán đều bắt đầu với cùng lượng Treat và Honey trong kho. Không cộng ba hàng lại với nhau.
+## Dùng bộ tính
 
-| Phạm vi | Treat cần | Treat cần mua | Honey theo cách cũ | Honey theo cách mới | Honey còn thiếu sau dự phòng |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| Một ô (1,1) | 43.846.154 | 43.746.154 | 552.846.160.000 | 437.461.540.000 | 0 |
-| Hai ô (1,1) và (3,1) | 87.692.308 | 87.592.308 | 1.106.692.320.000 | 875.923.080.000 | 0 |
-| Cả tổ gồm 3 ong | 122.307.693 | 122.207.693 | 1.452.846.170.000 | 1.222.076.930.000 | 122.076.930.000 |
+- **Toys → Hive Leveler** hiển thị cả ba dự toán khi mở. Chọn **Calc 1 Bee Cost**, **Calc Selected Slots** hoặc **Calc Whole Hive** để xem chi phí, phần thiếu sau dự phòng và mức chênh với công thức trước.
+- **Cost Settings** nhận cấp đích, tổng phần trăm Bond từ Treat, giá mỗi Treat, số Treat và Honey hiện có, cùng lượng Honey cần giữ lại. Nhập 130 cho bonus +30%. Nhập số nguyên không dùng dấu tách hàng nghìn.
+- **Hive Editor** cho phép duyệt từng ô và chọn nhóm. Nếu ong vừa lên cấp, nhập 0 vào *Bond trong cấp*. Đổi bậc bằng cách bấm vào tên bậc. Bấm ra ngoài ô nhập để tính lại.
+- **Priority Preview** chỉ hiển thị kế hoạch giả định. Ong được xếp theo Mythic, Event, Legendary, Epic, Rare, Common. Ong cùng bậc được xếp theo cấp giảm dần. Dữ liệu thay đổi chỉ tồn tại trong phiên Play.
 
-Đây là các kết quả mẫu tính độc lập. Với cấu hình ban đầu, lịch trình hai ô xếp Vector trước Basic. Đổi `preview` thành `"hive"` để kiểm tra trường hợp thiếu Honey. Lịch trình sẽ xếp Vector và Tabby trước rồi dừng trước Basic.
+## Giá trị mẫu để đối chiếu
 
-## Thay dữ liệu
+| Phạm vi | Treat cần | Honey mua thêm | Thiếu sau dự phòng |
+| --- | ---: | ---: | ---: |
+| Ô 1,1 | 43.846.154 | 437.461.540.000 | 0 |
+| Ô 1,1 và 3,1 | 87.692.308 | 875.923.080.000 | 0 |
+| Cả tổ 3 ong | 122.307.693 | 1.222.076.930.000 | 122.076.930.000 |
 
-Sửa bảng `config` ở đầu tệp rồi nạp lại.
-
-- `target` là cấp đích. `bondPercent` là tổng phần trăm Bond From Treats, ví dụ 130 khi có thêm 30%. Đây là số nhập tay.
-- `price` là giá một Treat. `treats`, `honey` là lượng đang có. `reserve` là Honey giữ lại.
-- `bees` nhận từng ô với tên, độ hiếm và một trong hai cách ghi tiến độ. Dùng `bond` cho tổng tích lũy hoặc cặp `level` và `progress` cho tiến độ trong cấp.
-- `single` và `selected` chọn các ô. `preview` nhận `"single"`, `"selected"` hoặc `"hive"`. `movement` chỉ thay nhãn Walk hoặc Tween.
-- `priority` xếp độ hiếm từ trước đến sau. Cùng độ hiếm thì ưu tiên ong cấp cao hơn. Lịch trình chỉ dự trù mua cho những ong đủ ngân sách để nâng trọn đến đích theo thứ tự này.
-
-Cách mới lấy mốc Bond của cấp đích trừ Bond tích lũy hiện có, làm tròn số Treat lên cho từng ong, cộng lại rồi trừ Treat trong kho một lần. Cách cũ giữ phép cộng các mốc từ Hive Leveler để đối chiếu. Cả hai dùng cùng giá và phần trăm. Các số rất lớn có thể bị làm tròn do giới hạn độ chính xác số học.
+Các số trên là dự toán theo dữ liệu mẫu. Mỗi phương án dùng chung số dư ban đầu. Chi phí dùng mốc Bond tích lũy của cấp đích, trừ Bond hiện có, làm tròn số Treat lên cho từng ong, sau đó trừ tồn kho một lần. Ở các cấp rất cao, Luau có thể làm tròn số nguyên lớn.
