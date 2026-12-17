@@ -2631,6 +2631,11 @@ do
 			logger.observe("Token stalled",0.45)
 		end
 
+		logger.approachEnd = function(label,reason,elapsed,d)
+			if reason == "stalled" or reason == "timeout" then motion.stalls += 1 end
+			appendEvent("RESULT",string.format("%s %s %.2fs %.1f studs",label,reason,elapsed,d))
+			logger.endAction(label)
+		end
 		logger.isMonitoring = function() return logger.hudVisible or rec.active end
 		logger.dupePhase = function(kind, obj)
 			if not logger.isMonitoring() then return end
@@ -51910,6 +51915,52 @@ Content-Disposition: form-data; name="file[0]"; filename="image.png"
 			end
 		end
 
+		function tokenSys.needsPrecise()
+			local stats = localPlayer.CoreStats
+			return cfg.convert.standInPrecise and stats.Capacity.Value > 0
+				and stats.Pollen.Value / stats.Capacity.Value * 100 >= cfg.convert.standInPreciseAt
+		end
+		
+		function tokenSys.approachMark(obj, precise, deadline)
+			local started = os.clock()
+			local best, progress, sent, goal = math.huge, started, -math.huge, nil
+			local reason, d = nil, -1
+			tokenSys.actionId = (tokenSys.actionId or 0) + 1
+			local label = (precise and "Precise" or "Petal") .. " / Approach #" .. tokenSys.actionId
+			while true do
+				local now = os.clock()
+				if not tracked then reason = "expired" break end
+				if precise then
+					if tracked.precise2[obj.ID] ~= obj then reason = "expired" break end
+					if not tokenSys.needsPrecise() then reason = "conversion-off" break end
+				elseif not tracked.petals[obj] or (obj.Name ~= true and not obj.Parent) then
+					tracked.petals[obj] = nil
+					reason = "expired"
+					break
+				end
+				local pos = obj.Position
+				d = distanceTo(pos,true)
+				if d <= 6 or (precise and obj.Touched) then reason = "reached" break end
+				if now >= deadline then reason = "timeout" break end
+				if best - d >= 0.25 then best, progress = d, now end
+				if now - progress >= 0.6 then reason = "stalled" break end
+				if not goal or (now - sent >= 0.3 and (now - progress >= 0.3 or (pos.X-goal.X)^2 + (pos.Z-goal.Z)^2 > 1)) then
+					getHumanoid():MoveTo(pos)
+					goal, sent = pos, now
+				end
+				logger.observe(label,0.5,goal)
+				RunService.Heartbeat:Wait()
+			end
+			if reason == "stalled" or reason == "timeout" then
+				touchedMarks[obj] = true
+				task.delay(1,function() touchedMarks[obj] = nil end)
+			elseif not precise and reason == "reached" then
+				tracked.petals[obj] = nil
+			end
+			logger.approachEnd(label,reason,os.clock()-started,d)
+			return reason
+		end
+		
 		collectObject = function(object, trackedKey, reachDistance, longTimeout, keepMoving, useTween, cloudMode, hasId)
 			if not useTween then
 				if (reachDistance or 5) < distanceTo(object.Position, true) then
@@ -52344,60 +52395,49 @@ Content-Disposition: form-data; name="file[0]"; filename="image.png"
 		end
 
 		local function followMarks(startMark, options)
-			local now = os.clock()
+			local deadline = os.clock()+4
 			local v134 = { v = startMark }
-			local now2
+			while v134 and os.clock() < deadline do
+				local mark = v134.v
+				local result = tokenSys.approachMark(mark,true,deadline)
+				if result == "stalled" or result == "timeout" then return false,"token-stalled" end
+				if result ~= "reached" then return true end
+				local matchCount = 0
+				local totalCount = 0
+				local best = nil
+				touchedMarks[mark] = true
 
-			while true do
-				if not v134 or not (os.clock() - now < 4) then
-					return
-				else
-					if not RunService.Heartbeat:Wait() then
-						return
-					end
-					now2 = os.clock()
+				task.delay(3, function()
+					touchedMarks[mark] = nil
+				end)
 
-					if distanceTo(v134.v.Position, true) > 6 then
-						getHumanoid():MoveTo(v134.v.Position)
-					end
+				for _, candidate in pairs(tracked.precise2) do
+					totalCount += 1
 
-					while not (not tracked.precise2[v134.v.ID] or not (not not (distanceTo(v134.v.Position, true) > 6) and os.clock() - now2 < 4)) do
-						RunService.Heartbeat:Wait()
-					end
+					if not candidate.Touched and not touchedMarks[candidate] and not ((not options.ignorefield or getFieldAt(candidate.Position)) and not (not options.ignorefield and getFieldAt(candidate.Position) == currentField) or not (not options.avoid or not isPathClear(candidate.Position, options.avoid))) then
+						matchCount += 1
+						local distance = distanceTo(candidate.Position, true)
 
-					local mark = v134.v
-					local matchCount = 0
-					local totalCount = 0
-					local best = nil
-					touchedMarks[mark] = true
-
-					task.delay(3, function()
-						touchedMarks[mark] = nil
-					end)
-
-					for _, candidate in pairs(tracked.precise2) do
-						totalCount += 1
-
-						if not candidate.Touched and not touchedMarks[candidate] and not ((not options.ignorefield or getFieldAt(candidate.Position)) and not (not options.ignorefield and getFieldAt(candidate.Position) == currentField) or not (not options.avoid or not isPathClear(candidate.Position, options.avoid))) then
-							matchCount += 1
-							local distance = distanceTo(candidate.Position, true)
-
-							if not best or distance < best.d then
-								best = { d = distance, v = candidate }
-							end
+						if not best or distance < best.d then
+							best = { d = distance, v = candidate }
 						end
 					end
-
-					if totalCount > 2 and matchCount == 0 then
-						break
-					end
-					v134 = best
 				end
-			end
 
-			while not (not tracked.precise2[v134.v.ID] or not (os.clock() - now2 < 4)) do
-				RunService.Heartbeat:Wait()
+				if totalCount > 2 and matchCount == 0 then
+						local label = "Precise / Convert wait #" .. tokenSys.actionId
+						local started = os.clock()
+						while tracked and tracked.precise2[mark.ID] == mark and os.clock() < deadline and tokenSys.needsPrecise()
+							and distanceTo(mark.Position,true) <= 6 do
+							logger.observe(label,0.5,mark.Position)
+							RunService.Heartbeat:Wait()
+						end
+						logger.approachEnd(label,"wait-ended",os.clock()-started,distanceTo(mark.Position,true))
+						return true
+				end
+				v134 = best
 			end
+			return true
 		end
 
 		local function fieldCorners()
@@ -52475,7 +52515,7 @@ Content-Disposition: form-data; name="file[0]"; filename="image.png"
 
 		collectTarget = function(options)
 			local targetKind, targetObject = pickTarget(options)
-			if targetKind and targetKind ~= "Token" then
+			if targetKind and targetKind ~= "Token" and targetKind ~= "Petal" and targetKind ~= "Precise2Convert" then
 				logger.observe("Target / " .. tostring(targetKind), 3)
 			elseif not targetKind and not options.ignoreflower and (not nextMoveTime or nextMoveTime < os.clock()) then
 				logger.observe("Scanning field", 0.25)
@@ -52546,7 +52586,9 @@ Content-Disposition: form-data; name="file[0]"; filename="image.png"
 			end
 
 			if targetKind == "Petal" then
-				return collectObject(targetObject, "petals", 6)
+				local result = tokenSys.approachMark(targetObject,false,os.clock()+3)
+				if result == "stalled" or result == "timeout" then return false,"token-stalled" end
+				return true
 			end
 
 			if targetKind == "Cloud" then
