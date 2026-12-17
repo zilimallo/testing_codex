@@ -47174,7 +47174,7 @@ Content-Disposition: form-data; name="file[0]"; filename="image.png"
 								end
 
 								for _, cluster in pairs(flameClusters) do
-									if (not bestCluster or bestCluster[2] < #cluster) and not touchedMarks[cluster[1]] and distanceTo(cluster[1].Position,true) > 5 then
+									if not bestCluster or bestCluster[2] < #cluster then
 										bestCluster = { cluster[1], #cluster }
 									end
 								end
@@ -47215,7 +47215,7 @@ Content-Disposition: form-data; name="file[0]"; filename="image.png"
 									end
 
 									for _, cluster in pairs(flameClusters) do
-										if (not bestCluster or bestCluster[2] < #cluster) and not touchedMarks[cluster[1]] and distanceTo(cluster[1].Position,true) > 5 then
+										if not bestCluster or bestCluster[2] < #cluster then
 											bestCluster = { cluster[1], #cluster }
 										end
 									end
@@ -47258,7 +47258,7 @@ Content-Disposition: form-data; name="file[0]"; filename="image.png"
 										end
 
 										for _, cluster in pairs(flameClusters) do
-											if (not bestCluster or bestCluster[2] < #cluster) and not touchedMarks[cluster[1]] and distanceTo(cluster[1].Position,true) > 5 then
+											if not bestCluster or bestCluster[2] < #cluster then
 												bestCluster = { cluster[1], #cluster }
 											end
 										end
@@ -47302,7 +47302,7 @@ Content-Disposition: form-data; name="file[0]"; filename="image.png"
 								end
 
 								for _, cluster in pairs(flameClusters) do
-									if (not bestCluster or bestCluster[2] < #cluster) and not touchedMarks[cluster[1]] and distanceTo(cluster[1].Position,true) > 5 then
+									if not bestCluster or bestCluster[2] < #cluster then
 										bestCluster = { cluster[1], #cluster }
 									end
 								end
@@ -47345,7 +47345,7 @@ Content-Disposition: form-data; name="file[0]"; filename="image.png"
 									end
 
 									for _, cluster in pairs(flameClusters) do
-										if (not bestCluster or bestCluster[2] < #cluster) and not touchedMarks[cluster[1]] and distanceTo(cluster[1].Position,true) > 5 then
+										if not bestCluster or bestCluster[2] < #cluster then
 											bestCluster = { cluster[1], #cluster }
 										end
 									end
@@ -47509,7 +47509,7 @@ Content-Disposition: form-data; name="file[0]"; filename="image.png"
 									end
 
 									for _, cluster in pairs(flameClusters) do
-										if (not bestCluster or bestCluster[2] < #cluster) and not touchedMarks[cluster[1]] and distanceTo(cluster[1].Position,true) > 5 then
+										if not bestCluster or bestCluster[2] < #cluster then
 											bestCluster = { cluster[1], #cluster }
 										end
 									end
@@ -47550,7 +47550,7 @@ Content-Disposition: form-data; name="file[0]"; filename="image.png"
 										end
 
 										for _, cluster in pairs(flameClusters) do
-											if (not bestCluster or bestCluster[2] < #cluster) and not touchedMarks[cluster[1]] and distanceTo(cluster[1].Position,true) > 5 then
+											if not bestCluster or bestCluster[2] < #cluster then
 												bestCluster = { cluster[1], #cluster }
 											end
 										end
@@ -47593,7 +47593,7 @@ Content-Disposition: form-data; name="file[0]"; filename="image.png"
 											end
 
 											for _, cluster in pairs(flameClusters) do
-												if (not bestCluster or bestCluster[2] < #cluster) and not touchedMarks[cluster[1]] and distanceTo(cluster[1].Position,true) > 5 then
+												if not bestCluster or bestCluster[2] < #cluster then
 													bestCluster = { cluster[1], #cluster }
 												end
 											end
@@ -47637,7 +47637,7 @@ Content-Disposition: form-data; name="file[0]"; filename="image.png"
 									end
 
 									for _, cluster in pairs(flameClusters) do
-										if (not bestCluster or bestCluster[2] < #cluster) and not touchedMarks[cluster[1]] and distanceTo(cluster[1].Position,true) > 5 then
+										if not bestCluster or bestCluster[2] < #cluster then
 											bestCluster = { cluster[1], #cluster }
 										end
 									end
@@ -47680,7 +47680,7 @@ Content-Disposition: form-data; name="file[0]"; filename="image.png"
 										end
 
 										for _, cluster in pairs(flameClusters) do
-											if (not bestCluster or bestCluster[2] < #cluster) and not touchedMarks[cluster[1]] and distanceTo(cluster[1].Position,true) > 5 then
+											if not bestCluster or bestCluster[2] < #cluster then
 												bestCluster = { cluster[1], #cluster }
 											end
 										end
@@ -47867,7 +47867,7 @@ Content-Disposition: form-data; name="file[0]"; filename="image.png"
 								end
 
 								for _, cluster in pairs(flameClusters) do
-									if (not bestCluster or bestCluster[2] < #cluster) and not touchedMarks[cluster[1]] and distanceTo(cluster[1].Position,true) > 5 then
+									if not bestCluster or bestCluster[2] < #cluster then
 										bestCluster = { cluster[1], #cluster }
 									end
 								end
@@ -47908,7 +47908,7 @@ Content-Disposition: form-data; name="file[0]"; filename="image.png"
 									end
 
 									for _, cluster in pairs(flameClusters) do
-										if (not bestCluster or bestCluster[2] < #cluster) and not touchedMarks[cluster[1]] and distanceTo(cluster[1].Position,true) > 5 then
+										if not bestCluster or bestCluster[2] < #cluster then
 											bestCluster = { cluster[1], #cluster }
 										end
 									end
@@ -47951,7 +47951,7 @@ Content-Disposition: form-data; name="file[0]"; filename="image.png"
 										end
 
 										for _, cluster in pairs(flameClusters) do
-											if (not bestCluster or bestCluster[2] < #cluster) and not touchedMarks[cluster[1]] and distanceTo(cluster[1].Position,true) > 5 then
+											if not bestCluster or bestCluster[2] < #cluster then
 												bestCluster = { cluster[1], #cluster }
 											end
 										end
@@ -47995,7 +47995,7 @@ Content-Disposition: form-data; name="file[0]"; filename="image.png"
 								end
 
 								for _, cluster in pairs(flameClusters) do
-									if (not bestCluster or bestCluster[2] < #cluster) and not touchedMarks[cluster[1]] and distanceTo(cluster[1].Position,true) > 5 then
+									if not bestCluster or bestCluster[2] < #cluster then
 										bestCluster = { cluster[1], #cluster }
 									end
 								end
@@ -48038,7 +48038,7 @@ Content-Disposition: form-data; name="file[0]"; filename="image.png"
 									end
 
 									for _, cluster in pairs(flameClusters) do
-										if (not bestCluster or bestCluster[2] < #cluster) and not touchedMarks[cluster[1]] and distanceTo(cluster[1].Position,true) > 5 then
+										if not bestCluster or bestCluster[2] < #cluster then
 											bestCluster = { cluster[1], #cluster }
 										end
 									end
@@ -48478,7 +48478,7 @@ Content-Disposition: form-data; name="file[0]"; filename="image.png"
 								end
 
 								for _, cluster in pairs(flameClusters) do
-									if (not bestCluster or bestCluster[2] < #cluster) and not touchedMarks[cluster[1]] and distanceTo(cluster[1].Position,true) > 5 then
+									if not bestCluster or bestCluster[2] < #cluster then
 										bestCluster = { cluster[1], #cluster }
 									end
 								end
@@ -48519,7 +48519,7 @@ Content-Disposition: form-data; name="file[0]"; filename="image.png"
 									end
 
 									for _, cluster in pairs(flameClusters) do
-										if (not bestCluster or bestCluster[2] < #cluster) and not touchedMarks[cluster[1]] and distanceTo(cluster[1].Position,true) > 5 then
+										if not bestCluster or bestCluster[2] < #cluster then
 											bestCluster = { cluster[1], #cluster }
 										end
 									end
@@ -48562,7 +48562,7 @@ Content-Disposition: form-data; name="file[0]"; filename="image.png"
 										end
 
 										for _, cluster in pairs(flameClusters) do
-											if (not bestCluster or bestCluster[2] < #cluster) and not touchedMarks[cluster[1]] and distanceTo(cluster[1].Position,true) > 5 then
+											if not bestCluster or bestCluster[2] < #cluster then
 												bestCluster = { cluster[1], #cluster }
 											end
 										end
@@ -48606,7 +48606,7 @@ Content-Disposition: form-data; name="file[0]"; filename="image.png"
 								end
 
 								for _, cluster in pairs(flameClusters) do
-									if (not bestCluster or bestCluster[2] < #cluster) and not touchedMarks[cluster[1]] and distanceTo(cluster[1].Position,true) > 5 then
+									if not bestCluster or bestCluster[2] < #cluster then
 										bestCluster = { cluster[1], #cluster }
 									end
 								end
@@ -48649,7 +48649,7 @@ Content-Disposition: form-data; name="file[0]"; filename="image.png"
 									end
 
 									for _, cluster in pairs(flameClusters) do
-										if (not bestCluster or bestCluster[2] < #cluster) and not touchedMarks[cluster[1]] and distanceTo(cluster[1].Position,true) > 5 then
+										if not bestCluster or bestCluster[2] < #cluster then
 											bestCluster = { cluster[1], #cluster }
 										end
 									end
@@ -48821,7 +48821,7 @@ Content-Disposition: form-data; name="file[0]"; filename="image.png"
 								end
 
 								for _, cluster in pairs(flameClusters) do
-									if (not bestCluster or bestCluster[2] < #cluster) and not touchedMarks[cluster[1]] and distanceTo(cluster[1].Position,true) > 5 then
+									if not bestCluster or bestCluster[2] < #cluster then
 										bestCluster = { cluster[1], #cluster }
 									end
 								end
@@ -48862,7 +48862,7 @@ Content-Disposition: form-data; name="file[0]"; filename="image.png"
 									end
 
 									for _, cluster in pairs(flameClusters) do
-										if (not bestCluster or bestCluster[2] < #cluster) and not touchedMarks[cluster[1]] and distanceTo(cluster[1].Position,true) > 5 then
+										if not bestCluster or bestCluster[2] < #cluster then
 											bestCluster = { cluster[1], #cluster }
 										end
 									end
@@ -48905,7 +48905,7 @@ Content-Disposition: form-data; name="file[0]"; filename="image.png"
 										end
 
 										for _, cluster in pairs(flameClusters) do
-											if (not bestCluster or bestCluster[2] < #cluster) and not touchedMarks[cluster[1]] and distanceTo(cluster[1].Position,true) > 5 then
+											if not bestCluster or bestCluster[2] < #cluster then
 												bestCluster = { cluster[1], #cluster }
 											end
 										end
@@ -48949,7 +48949,7 @@ Content-Disposition: form-data; name="file[0]"; filename="image.png"
 								end
 
 								for _, cluster in pairs(flameClusters) do
-									if (not bestCluster or bestCluster[2] < #cluster) and not touchedMarks[cluster[1]] and distanceTo(cluster[1].Position,true) > 5 then
+									if not bestCluster or bestCluster[2] < #cluster then
 										bestCluster = { cluster[1], #cluster }
 									end
 								end
@@ -48992,7 +48992,7 @@ Content-Disposition: form-data; name="file[0]"; filename="image.png"
 									end
 
 									for _, cluster in pairs(flameClusters) do
-										if (not bestCluster or bestCluster[2] < #cluster) and not touchedMarks[cluster[1]] and distanceTo(cluster[1].Position,true) > 5 then
+										if not bestCluster or bestCluster[2] < #cluster then
 											bestCluster = { cluster[1], #cluster }
 										end
 									end
@@ -49152,7 +49152,7 @@ Content-Disposition: form-data; name="file[0]"; filename="image.png"
 							end
 
 							for _, cluster in pairs(flameClusters) do
-								if (not bestCluster or bestCluster[2] < #cluster) and not touchedMarks[cluster[1]] and distanceTo(cluster[1].Position,true) > 5 then
+								if not bestCluster or bestCluster[2] < #cluster then
 									bestCluster = { cluster[1], #cluster }
 								end
 							end
@@ -49193,7 +49193,7 @@ Content-Disposition: form-data; name="file[0]"; filename="image.png"
 								end
 
 								for _, cluster in pairs(flameClusters) do
-									if (not bestCluster or bestCluster[2] < #cluster) and not touchedMarks[cluster[1]] and distanceTo(cluster[1].Position,true) > 5 then
+									if not bestCluster or bestCluster[2] < #cluster then
 										bestCluster = { cluster[1], #cluster }
 									end
 								end
@@ -49236,7 +49236,7 @@ Content-Disposition: form-data; name="file[0]"; filename="image.png"
 									end
 
 									for _, cluster in pairs(flameClusters) do
-										if (not bestCluster or bestCluster[2] < #cluster) and not touchedMarks[cluster[1]] and distanceTo(cluster[1].Position,true) > 5 then
+										if not bestCluster or bestCluster[2] < #cluster then
 											bestCluster = { cluster[1], #cluster }
 										end
 									end
@@ -49280,7 +49280,7 @@ Content-Disposition: form-data; name="file[0]"; filename="image.png"
 							end
 
 							for _, cluster in pairs(flameClusters) do
-								if (not bestCluster or bestCluster[2] < #cluster) and not touchedMarks[cluster[1]] and distanceTo(cluster[1].Position,true) > 5 then
+								if not bestCluster or bestCluster[2] < #cluster then
 									bestCluster = { cluster[1], #cluster }
 								end
 							end
@@ -49323,7 +49323,7 @@ Content-Disposition: form-data; name="file[0]"; filename="image.png"
 								end
 
 								for _, cluster in pairs(flameClusters) do
-									if (not bestCluster or bestCluster[2] < #cluster) and not touchedMarks[cluster[1]] and distanceTo(cluster[1].Position,true) > 5 then
+									if not bestCluster or bestCluster[2] < #cluster then
 										bestCluster = { cluster[1], #cluster }
 									end
 								end
@@ -49752,7 +49752,7 @@ Content-Disposition: form-data; name="file[0]"; filename="image.png"
 										end
 
 										for _, cluster in pairs(flameClusters) do
-											if (not bestCluster or bestCluster[2] < #cluster) and not touchedMarks[cluster[1]] and distanceTo(cluster[1].Position,true) > 5 then
+											if not bestCluster or bestCluster[2] < #cluster then
 												bestCluster = { cluster[1], #cluster }
 											end
 										end
@@ -49793,7 +49793,7 @@ Content-Disposition: form-data; name="file[0]"; filename="image.png"
 											end
 
 											for _, cluster in pairs(flameClusters) do
-												if (not bestCluster or bestCluster[2] < #cluster) and not touchedMarks[cluster[1]] and distanceTo(cluster[1].Position,true) > 5 then
+												if not bestCluster or bestCluster[2] < #cluster then
 													bestCluster = { cluster[1], #cluster }
 												end
 											end
@@ -49836,7 +49836,7 @@ Content-Disposition: form-data; name="file[0]"; filename="image.png"
 												end
 
 												for _, cluster in pairs(flameClusters) do
-													if (not bestCluster or bestCluster[2] < #cluster) and not touchedMarks[cluster[1]] and distanceTo(cluster[1].Position,true) > 5 then
+													if not bestCluster or bestCluster[2] < #cluster then
 														bestCluster = { cluster[1], #cluster }
 													end
 												end
@@ -49880,7 +49880,7 @@ Content-Disposition: form-data; name="file[0]"; filename="image.png"
 										end
 
 										for _, cluster in pairs(flameClusters) do
-											if (not bestCluster or bestCluster[2] < #cluster) and not touchedMarks[cluster[1]] and distanceTo(cluster[1].Position,true) > 5 then
+											if not bestCluster or bestCluster[2] < #cluster then
 												bestCluster = { cluster[1], #cluster }
 											end
 										end
@@ -49923,7 +49923,7 @@ Content-Disposition: form-data; name="file[0]"; filename="image.png"
 											end
 
 											for _, cluster in pairs(flameClusters) do
-												if (not bestCluster or bestCluster[2] < #cluster) and not touchedMarks[cluster[1]] and distanceTo(cluster[1].Position,true) > 5 then
+												if not bestCluster or bestCluster[2] < #cluster then
 													bestCluster = { cluster[1], #cluster }
 												end
 											end
@@ -50095,7 +50095,7 @@ Content-Disposition: form-data; name="file[0]"; filename="image.png"
 										end
 
 										for _, cluster in pairs(flameClusters) do
-											if (not bestCluster or bestCluster[2] < #cluster) and not touchedMarks[cluster[1]] and distanceTo(cluster[1].Position,true) > 5 then
+											if not bestCluster or bestCluster[2] < #cluster then
 												bestCluster = { cluster[1], #cluster }
 											end
 										end
@@ -50136,7 +50136,7 @@ Content-Disposition: form-data; name="file[0]"; filename="image.png"
 											end
 
 											for _, cluster in pairs(flameClusters) do
-												if (not bestCluster or bestCluster[2] < #cluster) and not touchedMarks[cluster[1]] and distanceTo(cluster[1].Position,true) > 5 then
+												if not bestCluster or bestCluster[2] < #cluster then
 													bestCluster = { cluster[1], #cluster }
 												end
 											end
@@ -50179,7 +50179,7 @@ Content-Disposition: form-data; name="file[0]"; filename="image.png"
 												end
 
 												for _, cluster in pairs(flameClusters) do
-													if (not bestCluster or bestCluster[2] < #cluster) and not touchedMarks[cluster[1]] and distanceTo(cluster[1].Position,true) > 5 then
+													if not bestCluster or bestCluster[2] < #cluster then
 														bestCluster = { cluster[1], #cluster }
 													end
 												end
@@ -50223,7 +50223,7 @@ Content-Disposition: form-data; name="file[0]"; filename="image.png"
 										end
 
 										for _, cluster in pairs(flameClusters) do
-											if (not bestCluster or bestCluster[2] < #cluster) and not touchedMarks[cluster[1]] and distanceTo(cluster[1].Position,true) > 5 then
+											if not bestCluster or bestCluster[2] < #cluster then
 												bestCluster = { cluster[1], #cluster }
 											end
 										end
@@ -50266,7 +50266,7 @@ Content-Disposition: form-data; name="file[0]"; filename="image.png"
 											end
 
 											for _, cluster in pairs(flameClusters) do
-												if (not bestCluster or bestCluster[2] < #cluster) and not touchedMarks[cluster[1]] and distanceTo(cluster[1].Position,true) > 5 then
+												if not bestCluster or bestCluster[2] < #cluster then
 													bestCluster = { cluster[1], #cluster }
 												end
 											end
@@ -50426,7 +50426,7 @@ Content-Disposition: form-data; name="file[0]"; filename="image.png"
 									end
 
 									for _, cluster in pairs(flameClusters) do
-										if (not bestCluster or bestCluster[2] < #cluster) and not touchedMarks[cluster[1]] and distanceTo(cluster[1].Position,true) > 5 then
+										if not bestCluster or bestCluster[2] < #cluster then
 											bestCluster = { cluster[1], #cluster }
 										end
 									end
@@ -50467,7 +50467,7 @@ Content-Disposition: form-data; name="file[0]"; filename="image.png"
 										end
 
 										for _, cluster in pairs(flameClusters) do
-											if (not bestCluster or bestCluster[2] < #cluster) and not touchedMarks[cluster[1]] and distanceTo(cluster[1].Position,true) > 5 then
+											if not bestCluster or bestCluster[2] < #cluster then
 												bestCluster = { cluster[1], #cluster }
 											end
 										end
@@ -50510,7 +50510,7 @@ Content-Disposition: form-data; name="file[0]"; filename="image.png"
 											end
 
 											for _, cluster in pairs(flameClusters) do
-												if (not bestCluster or bestCluster[2] < #cluster) and not touchedMarks[cluster[1]] and distanceTo(cluster[1].Position,true) > 5 then
+												if not bestCluster or bestCluster[2] < #cluster then
 													bestCluster = { cluster[1], #cluster }
 												end
 											end
@@ -50554,7 +50554,7 @@ Content-Disposition: form-data; name="file[0]"; filename="image.png"
 									end
 
 									for _, cluster in pairs(flameClusters) do
-										if (not bestCluster or bestCluster[2] < #cluster) and not touchedMarks[cluster[1]] and distanceTo(cluster[1].Position,true) > 5 then
+										if not bestCluster or bestCluster[2] < #cluster then
 											bestCluster = { cluster[1], #cluster }
 										end
 									end
@@ -50597,7 +50597,7 @@ Content-Disposition: form-data; name="file[0]"; filename="image.png"
 										end
 
 										for _, cluster in pairs(flameClusters) do
-											if (not bestCluster or bestCluster[2] < #cluster) and not touchedMarks[cluster[1]] and distanceTo(cluster[1].Position,true) > 5 then
+											if not bestCluster or bestCluster[2] < #cluster then
 												bestCluster = { cluster[1], #cluster }
 											end
 										end
@@ -51036,7 +51036,7 @@ Content-Disposition: form-data; name="file[0]"; filename="image.png"
 							end
 
 							for _, cluster in pairs(flameClusters) do
-								if (not bestCluster or bestCluster[2] < #cluster) and not touchedMarks[cluster[1]] and distanceTo(cluster[1].Position,true) > 5 then
+								if not bestCluster or bestCluster[2] < #cluster then
 									bestCluster = { cluster[1], #cluster }
 								end
 							end
@@ -51077,7 +51077,7 @@ Content-Disposition: form-data; name="file[0]"; filename="image.png"
 								end
 
 								for _, cluster in pairs(flameClusters) do
-									if (not bestCluster or bestCluster[2] < #cluster) and not touchedMarks[cluster[1]] and distanceTo(cluster[1].Position,true) > 5 then
+									if not bestCluster or bestCluster[2] < #cluster then
 										bestCluster = { cluster[1], #cluster }
 									end
 								end
@@ -51120,7 +51120,7 @@ Content-Disposition: form-data; name="file[0]"; filename="image.png"
 									end
 
 									for _, cluster in pairs(flameClusters) do
-										if (not bestCluster or bestCluster[2] < #cluster) and not touchedMarks[cluster[1]] and distanceTo(cluster[1].Position,true) > 5 then
+										if not bestCluster or bestCluster[2] < #cluster then
 											bestCluster = { cluster[1], #cluster }
 										end
 									end
@@ -51164,7 +51164,7 @@ Content-Disposition: form-data; name="file[0]"; filename="image.png"
 							end
 
 							for _, cluster in pairs(flameClusters) do
-								if (not bestCluster or bestCluster[2] < #cluster) and not touchedMarks[cluster[1]] and distanceTo(cluster[1].Position,true) > 5 then
+								if not bestCluster or bestCluster[2] < #cluster then
 									bestCluster = { cluster[1], #cluster }
 								end
 							end
@@ -51207,7 +51207,7 @@ Content-Disposition: form-data; name="file[0]"; filename="image.png"
 								end
 
 								for _, cluster in pairs(flameClusters) do
-									if (not bestCluster or bestCluster[2] < #cluster) and not touchedMarks[cluster[1]] and distanceTo(cluster[1].Position,true) > 5 then
+									if not bestCluster or bestCluster[2] < #cluster then
 										bestCluster = { cluster[1], #cluster }
 									end
 								end
@@ -51379,7 +51379,7 @@ Content-Disposition: form-data; name="file[0]"; filename="image.png"
 							end
 
 							for _, cluster in pairs(flameClusters) do
-								if (not bestCluster or bestCluster[2] < #cluster) and not touchedMarks[cluster[1]] and distanceTo(cluster[1].Position,true) > 5 then
+								if not bestCluster or bestCluster[2] < #cluster then
 									bestCluster = { cluster[1], #cluster }
 								end
 							end
@@ -51420,7 +51420,7 @@ Content-Disposition: form-data; name="file[0]"; filename="image.png"
 								end
 
 								for _, cluster in pairs(flameClusters) do
-									if (not bestCluster or bestCluster[2] < #cluster) and not touchedMarks[cluster[1]] and distanceTo(cluster[1].Position,true) > 5 then
+									if not bestCluster or bestCluster[2] < #cluster then
 										bestCluster = { cluster[1], #cluster }
 									end
 								end
@@ -51463,7 +51463,7 @@ Content-Disposition: form-data; name="file[0]"; filename="image.png"
 									end
 
 									for _, cluster in pairs(flameClusters) do
-										if (not bestCluster or bestCluster[2] < #cluster) and not touchedMarks[cluster[1]] and distanceTo(cluster[1].Position,true) > 5 then
+										if not bestCluster or bestCluster[2] < #cluster then
 											bestCluster = { cluster[1], #cluster }
 										end
 									end
@@ -51507,7 +51507,7 @@ Content-Disposition: form-data; name="file[0]"; filename="image.png"
 							end
 
 							for _, cluster in pairs(flameClusters) do
-								if (not bestCluster or bestCluster[2] < #cluster) and not touchedMarks[cluster[1]] and distanceTo(cluster[1].Position,true) > 5 then
+								if not bestCluster or bestCluster[2] < #cluster then
 									bestCluster = { cluster[1], #cluster }
 								end
 							end
@@ -51550,7 +51550,7 @@ Content-Disposition: form-data; name="file[0]"; filename="image.png"
 								end
 
 								for _, cluster in pairs(flameClusters) do
-									if (not bestCluster or bestCluster[2] < #cluster) and not touchedMarks[cluster[1]] and distanceTo(cluster[1].Position,true) > 5 then
+									if not bestCluster or bestCluster[2] < #cluster then
 										bestCluster = { cluster[1], #cluster }
 									end
 								end
@@ -51707,7 +51707,7 @@ Content-Disposition: form-data; name="file[0]"; filename="image.png"
 							end
 
 							for _, cluster in pairs(flameClusters) do
-								if (not bestCluster or bestCluster[2] < #cluster) and not touchedMarks[cluster[1]] and distanceTo(cluster[1].Position,true) > 5 then
+								if not bestCluster or bestCluster[2] < #cluster then
 									bestCluster = { cluster[1], #cluster }
 								end
 							end
@@ -51750,7 +51750,7 @@ Content-Disposition: form-data; name="file[0]"; filename="image.png"
 								end
 
 								for _, cluster in pairs(flameClusters) do
-									if (not bestCluster or bestCluster[2] < #cluster) and not touchedMarks[cluster[1]] and distanceTo(cluster[1].Position,true) > 5 then
+									if not bestCluster or bestCluster[2] < #cluster then
 										bestCluster = { cluster[1], #cluster }
 									end
 								end
@@ -51793,7 +51793,7 @@ Content-Disposition: form-data; name="file[0]"; filename="image.png"
 					end
 
 					for _, cluster in pairs(flameClusters) do
-						if (not bestCluster or bestCluster[2] < #cluster) and not touchedMarks[cluster[1]] and distanceTo(cluster[1].Position,true) > 5 then
+						if not bestCluster or bestCluster[2] < #cluster then
 							bestCluster = { cluster[1], #cluster }
 						end
 					end
@@ -51834,7 +51834,7 @@ Content-Disposition: form-data; name="file[0]"; filename="image.png"
 						end
 
 						for _, cluster in pairs(flameClusters) do
-							if (not bestCluster or bestCluster[2] < #cluster) and not touchedMarks[cluster[1]] and distanceTo(cluster[1].Position,true) > 5 then
+							if not bestCluster or bestCluster[2] < #cluster then
 								bestCluster = { cluster[1], #cluster }
 							end
 						end
@@ -51874,7 +51874,7 @@ Content-Disposition: form-data; name="file[0]"; filename="image.png"
 						end
 
 						for _, cluster in pairs(flameClusters) do
-							if (not bestCluster or bestCluster[2] < #cluster) and not touchedMarks[cluster[1]] and distanceTo(cluster[1].Position,true) > 5 then
+							if not bestCluster or bestCluster[2] < #cluster then
 								bestCluster = { cluster[1], #cluster }
 							end
 						end
@@ -51921,25 +51921,18 @@ Content-Disposition: form-data; name="file[0]"; filename="image.png"
 				and stats.Pollen.Value / stats.Capacity.Value * 100 >= cfg.convert.standInPreciseAt
 		end
 		
-		function tokenSys.approachMark(obj, precise, deadline, flame)
+		function tokenSys.approachMark(obj, precise, deadline)
 			local started = os.clock()
 			local best, progress, sent, goal = math.huge, started, -math.huge, nil
 			local reason, d = nil, -1
 			tokenSys.actionId = (tokenSys.actionId or 0) + 1
-			local label = (flame and "Flame" or precise and "Precise" or "Petal") .. " / Approach #" .. tokenSys.actionId
+			local label = (precise and "Precise" or "Petal") .. " / Approach #" .. tokenSys.actionId
 			while true do
 				local now = os.clock()
 				if not tracked then reason = "expired" break end
 				if precise then
 					if tracked.precise2[obj.ID] ~= obj then reason = "expired" break end
 					if not tokenSys.needsPrecise() then reason = "conversion-off" break end
-				elseif flame then
-					if obj.Name == true then
-						if tracked.flames[obj.Position] ~= obj then reason = "expired" break end
-					elseif not obj.Parent or not tracked.flames[obj] then
-						reason = "expired"
-						break
-					end
 				elseif not tracked.petals[obj] or (obj.Name ~= true and not obj.Parent) then
 					tracked.petals[obj] = nil
 					reason = "expired"
@@ -51947,7 +51940,7 @@ Content-Disposition: form-data; name="file[0]"; filename="image.png"
 				end
 				local pos = obj.Position
 				d = distanceTo(pos,true)
-				if d <= (flame and 5 or 6) or (precise and obj.Touched) then reason = "reached" break end
+				if d <= 6 or (precise and obj.Touched) then reason = "reached" break end
 				if now >= deadline then reason = "timeout" break end
 				if best - d >= 0.25 then best, progress = d, now end
 				if now - progress >= 0.6 then reason = "stalled" break end
@@ -51961,9 +51954,6 @@ Content-Disposition: form-data; name="file[0]"; filename="image.png"
 			if reason == "stalled" or reason == "timeout" then
 				touchedMarks[obj] = true
 				task.delay(1,function() touchedMarks[obj] = nil end)
-			elseif flame and reason == "reached" then
-				touchedMarks[obj] = true
-				task.delay(0.65,function() touchedMarks[obj] = nil end)
 			elseif not precise and reason == "reached" then
 				tracked.petals[obj] = nil
 			end
@@ -52525,7 +52515,7 @@ Content-Disposition: form-data; name="file[0]"; filename="image.png"
 
 		collectTarget = function(options)
 			local targetKind, targetObject = pickTarget(options)
-			if targetKind and targetKind ~= "Token" and targetKind ~= "Flame" and targetKind ~= "Petal" and targetKind ~= "Precise2Convert" then
+			if targetKind and targetKind ~= "Token" and targetKind ~= "Petal" and targetKind ~= "Precise2Convert" then
 				logger.observe("Target / " .. tostring(targetKind), 3)
 			elseif not targetKind and not options.ignoreflower and (not nextMoveTime or nextMoveTime < os.clock()) then
 				logger.observe("Scanning field", 0.25)
@@ -52614,9 +52604,7 @@ Content-Disposition: form-data; name="file[0]"; filename="image.png"
 			end
 
 			if targetKind == "Flame" then
-				local result = tokenSys.approachMark(targetObject,false,os.clock()+3,true)
-				if result == "stalled" or result == "timeout" then return false,"token-stalled" end
-				return true
+				return collectObject(targetObject, "flames")
 			end
 
 			if targetKind == "Triangulate" then
