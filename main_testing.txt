@@ -7848,7 +7848,9 @@ do
 			table.insert(fields, tokenSys.field[currentFieldName or "none"] or tokenSys.field.none)
 		end
 
+		local pickTime = os.clock()
 		local function usable(entry, applyRange)
+			if entry.retryAfter and pickTime < entry.retryAfter then return false end
 			local pos = entry.Position
 
 			if entry.Icon and string.find(entry.Icon, "5877939956", 1, true) and not tokenSys.smileyReady(entry.Start, pos, entry) then
@@ -8063,49 +8065,45 @@ do
 		return (state.scorchingTokens ~= nil and state.scorchingTokens >= minimum) or buffs["Scorching Star Aura"] ~= nil
 	end
 
-	-- Walks straight at the token; stops when it is within 4 studs, gone, or the character is stuck
+	-- Measure progress towards this token, not motion across the field.
 	function tokenSys.collect(entry)
 		local humanoid = getHumanoid()
 		local root = getRootPart()
-		local startClock = os.clock()
-		local reference = root.Position
-		local stuckTime = 0
-		local radiusSq = 16
+		local info = tokenSys.map[entry.ID]
+		if not info then return true end
+		local started = os.clock()
+		local lastProgress = started
+		local best = math.huge
 
 		while true do
-			if not tracked or not state or humanoid.Health <= 0 then
-				return
-			end
-
-			if not tokenSys.map[entry.ID] or os.clock() - startClock > 8 then
+			if not tracked or not state or humanoid.Health <= 0 then return end
+			if tokenSys.map[entry.ID] ~= info then return true end
+			local now = os.clock()
+			local dx = entry.Position.X - root.Position.X
+			local dz = entry.Position.Z - root.Position.Z
+			local d = math.sqrt(dx * dx + dz * dz)
+			if d < 4 or now >= info.End then
+				tokenSys.remove(entry.ID)
 				return true
 			end
 
-			local dx = entry.Position.X - root.Position.X
-			local dz = entry.Position.Z - root.Position.Z
-
-			if dx * dx + dz * dz < radiusSq then
-				break
+			if d <= best - 0.25 then
+				best = d
+				lastProgress = now
 			end
-
-			humanoid:Move(Vector3.new(dx, 0, dz).Unit, false)
-			local delta = RunService.PreRender:Wait()
-
-			if os.clock() - startClock > 0.2 and (root.Position - reference).magnitude < 0.1 then
-				stuckTime += delta
-
-				if stuckTime > 0.1 then
-					return true
+			if now - lastProgress >= 0.45 or now - started >= 8 then
+				-- Keep the token until it expires. Other targets can be picked right away.
+				entry.retryDelay = math.min(3, (entry.retryDelay or 0.5) * 2)
+				entry.retryAfter = now + entry.retryDelay
+				if logger.hudVisible and logger.hudPush and now >= (tokenSys.nextStallLog or 0) then
+					tokenSys.nextStallLog = now + 3
+					logger.hudPush("Info", string.format("Token stalled at %.1f studs, retry in %ds", d, entry.retryDelay))
 				end
-			else
-				reference = root.Position
-				stuckTime = 0
+				return false, "token-stalled"
 			end
+			humanoid:Move(Vector3.new(dx, 0, dz).Unit, false)
+			RunService.PreRender:Wait()
 		end
-
-		tokenSys.remove(entry.ID)
-
-		return true
 	end
 end
 
@@ -52456,7 +52454,10 @@ Content-Disposition: form-data; name="file[0]"; filename="image.png"
 		end
 
 		farmStep = function(options)
-			if not collectTarget(options) and not options.ignoreflower and (not nextMoveTime or nextMoveTime < os.clock()) then
+			local handled, reason = collectTarget(options)
+			-- Re-evaluate on the next heartbeat before starting a random walk.
+			if reason == "token-stalled" then return end
+			if not handled and not options.ignoreflower and (not nextMoveTime or nextMoveTime < os.clock()) then
 				local target = randomFieldPosition(options)
 
 				if not target or not options.loot and not options.skipoverlap and not (not cfg.autofarm.farmballoons2 and not cfg.autofarm.farmmarks or questTasks:check(target)) then
