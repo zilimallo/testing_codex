@@ -7770,8 +7770,8 @@ do
 		local farm = cfg.autofarm
 		local now = os.clock()
 		local age = now - (startTime or now)
-		local waitSecs = farm.smileytime or 0
-		local minimum = farm.smileyminduped or 0
+		local waitSecs = tonumber(farm.smileytime) or 0
+		local minimum = tonumber(farm.smileyminduped) or 5
 		if not farm.smileyadaptive then
 			if age < waitSecs then return false end
 			return minimum <= 0 or tokenSys.countDupedInField(smileyPos, obj, minimum) >= minimum
@@ -7789,18 +7789,23 @@ do
 			if type(deadline) == "number" then remaining = deadline - workspace.ServerTime.Value end
 		end
 
-		local slack
+		if remaining and remaining <= 0 then return false end
+		local slack = math.huge
 		if remaining then
-			if remaining <= 0 then return false end
-			local travel = distanceTo(smileyPos, true) / math.max(1, getHumanoid().WalkSpeed)
-			-- Allow one second for charge plus a quarter second for scheduling.
+			local speed = getHumanoid().WalkSpeed
+			-- A stationary character does not imply a long trip or an imminent expiry.
+			local travel = speed > 0 and distanceTo(smileyPos, true) / speed or 0
+			if travel >= remaining then travel = 0 end
 			slack = remaining - travel - 1.25
-		else
-			-- A visible part can lack a reliable expiry. Cap the wait from first sight.
+		elseif waitSecs > 0 then
+			-- No deadline on the visible part. Zero disables this fallback.
 			slack = waitSecs - age
 		end
-		if slack <= 0 or minimum <= 0 then return true, slack end
-		return tokenSys.countDupedInField(smileyPos, obj, minimum) >= minimum, slack
+		if minimum <= 0 then return true, slack, "min off", 0 end
+		local count = tokenSys.countDupedInField(smileyPos, obj, minimum)
+		if count >= minimum then return true, slack, "count met", count end
+		if slack <= 0 then return true, slack, remaining and "expiry" or "wait limit", count end
+		return false, slack, "waiting", count
 	end
 
 	function tokenSys.pickSmiley(opts)
@@ -52400,6 +52405,15 @@ Content-Disposition: form-data; name="file[0]"; filename="image.png"
 			end
 
 			if targetKind == "Duped Smiley" then
+				if cfg.autofarm.smileyadaptive then
+					local start = targetObject.Name == true and targetObject.Start or tracked.dupedsmiley[targetObject]
+					local pos = targetObject.Position - Vector3.new(0, 10, 0)
+					local ready, _, reason, count = tokenSys.smileyReady(start, pos, targetObject)
+					if not ready then return end
+					if logger.hudVisible and logger.setAction then
+						logger.setAction(string.format("Smiley %d/%d (%s)", count, tonumber(cfg.autofarm.smileyminduped) or 5, reason))
+					end
+				end
 				return walkOnto(targetObject, "dupedsmiley")
 			end
 
@@ -66955,7 +66969,7 @@ do
 					watchDupedTokens(n)
 				end, "autofarm", "farmdupedtokens")
 
-				farmFolder.AddSwitch("Adaptive Smiley", nil, "autofarm", "smileyadaptive", { Tooltip = "Pick when the count is met or time runs low.\nWithout expiry data, Wait Duration caps the wait.\nTurn off for the original wait + count rule." })
+				farmFolder.AddSwitch("Adaptive Smiley", nil, "autofarm", "smileyadaptive", { Tooltip = "Pick when the count is met or time runs low.\nNo expiry data: Wait = 0 waits for the count only.\nWait > 0 sets a fallback timeout.\nTurn off for the original wait + count rule." })
 				farmFolder.AddSlider("Smiley Token Wait Duration (secs)", nil, 0, 8, "autofarm", "smileytime", { Left = true })
 				farmFolder.AddSlider("Smiley Min Duped Tokens (0 = Off)", function(n)
 					watchDupedTokens((n or 0) > 0)
