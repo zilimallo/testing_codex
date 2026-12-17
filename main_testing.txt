@@ -2313,8 +2313,8 @@ do
 			ScreenGui.ActivityHud:Destroy()
 		end
 
-		local HUD_W = 336
-		local HUD_H = 176
+		local HUD_W = math.clamp(ScreenGui.AbsoluteSize.X - 24, 300, 364)
+		local HUD_H = 222
 		local HUD_COLLAPSED_H = 26
 		local hudCollapsed = false
 		local hudHistory = {}
@@ -2324,8 +2324,8 @@ do
 		local hudFrame = Instance.new("Frame")
 		hudFrame.Name = "ActivityHud"
 		hudFrame.Active = true
-		hudFrame.BackgroundColor3 = Color3.fromRGB(24, 28, 34)
-		hudFrame.BackgroundTransparency = 0.12
+		hudFrame.BackgroundColor3 = color_
+		hudFrame.BackgroundTransparency = 0.05
 		hudFrame.BorderSizePixel = 0
 		hudFrame.ClipsDescendants = true
 		hudFrame.Position = UDim2.new(0, 14, 0, 56)
@@ -2346,7 +2346,7 @@ do
 
 		local hudBar = Instance.new("Frame")
 		hudBar.Name = "Header"
-		hudBar.BackgroundColor3 = Color3.fromRGB(32, 38, 47)
+		hudBar.BackgroundColor3 = uicolor
 		hudBar.BackgroundTransparency = 0.05
 		hudBar.BorderSizePixel = 0
 		hudBar.Size = UDim2.new(1, 0, 0, HUD_COLLAPSED_H)
@@ -2379,19 +2379,20 @@ do
 
 		local hudTitle = Instance.new("TextLabel")
 		hudTitle.BackgroundTransparency = 1
-		hudTitle.Font = Enum.Font.GothamMedium
+		hudTitle.Font = Enum.Font.GothamBold
 		hudTitle.Text = "Activity Monitor"
 		hudTitle.TextColor3 = Color3.fromRGB(224, 230, 238)
 		hudTitle.TextSize = 12
 		hudTitle.TextXAlignment = Enum.TextXAlignment.Left
 		hudTitle.Position = UDim2.new(0, 23, 0, 0)
-		hudTitle.Size = UDim2.new(1, -104, 1, 0)
+		hudTitle.Size = UDim2.new(1, -188, 1, 0)
 		hudTitle.ZIndex = 22
+		hudTitle.TextTruncate = Enum.TextTruncate.AtEnd
 		hudTitle.Parent = hudBar
 
 		local copyBtn = Instance.new("TextButton")
 		copyBtn.AutoButtonColor = false
-		copyBtn.BackgroundColor3 = Color3.fromRGB(46, 54, 66)
+		copyBtn.BackgroundColor3 = color_3
 		copyBtn.BorderSizePixel = 0
 		copyBtn.Font = Enum.Font.GothamMedium
 		copyBtn.Text = "Copy"
@@ -2407,7 +2408,7 @@ do
 
 		local minBtn = Instance.new("TextButton")
 		minBtn.AutoButtonColor = false
-		minBtn.BackgroundColor3 = Color3.fromRGB(46, 54, 66)
+		minBtn.BackgroundColor3 = color_3
 		minBtn.BorderSizePixel = 0
 		minBtn.Font = Enum.Font.GothamBold
 		minBtn.Text = "-"
@@ -2445,21 +2446,21 @@ do
 		end
 
 		local actionLbl = makeHudLine(0, 16, Enum.Font.GothamSemibold, 12, Color3.fromRGB(178, 208, 232), "Now: Idle")
-		local metaLbl = makeHudLine(18, 15, Enum.Font.Gotham, 11, Color3.fromRGB(164, 174, 188), "Field: - | Move: - | Bag: 0% | XYZ: -")
-		local tasksLbl = makeHudLine(34, 15, Enum.Font.Gotham, 11, Color3.fromRGB(152, 184, 166), "Active: Idle")
+		local metaLbl = makeHudLine(38, 15, Enum.Font.Gotham, 11, Color3.fromRGB(164, 174, 188), "Field: - | Move: - | Bag: 0% | XYZ: -")
+		local tasksLbl = makeHudLine(55, 15, Enum.Font.Gotham, 11, Color3.fromRGB(152, 184, 166), "Active: Idle")
 
 		local divider = Instance.new("Frame")
 		divider.BackgroundColor3 = Color3.fromRGB(60, 69, 82)
 		divider.BackgroundTransparency = 0.45
 		divider.BorderSizePixel = 0
-		divider.Position = UDim2.new(0, 0, 0, 53)
+		divider.Position = UDim2.new(0, 0, 0, 74)
 		divider.Size = UDim2.new(1, 0, 0, 1)
 		divider.ZIndex = 22
 		divider.Parent = hudBody
 
 		local logSlots = {}
 		for i = 1, 5 do
-			logSlots[i] = makeHudLine(58 + (i - 1) * 16, 15, Enum.Font.Gotham, 11, Color3.fromRGB(204, 211, 220), "")
+			logSlots[i] = makeHudLine(80 + (i - 1) * 16, 15, Enum.Font.Gotham, 11, Color3.fromRGB(204, 211, 220), "")
 		end
 
 		local function levelColor(lvl)
@@ -2489,7 +2490,8 @@ do
 			hudCollapsed = not hudCollapsed
 			minBtn.Text = hudCollapsed and "+" or "-"
 			hudBody.Visible = not hudCollapsed
-			hudTitle.Text = hudCollapsed and ("Activity: " .. hudAction) or "Activity Monitor"
+			hudTitle.Text = hudCollapsed and hudAction or "Atlas  /  Activity"
+			if not hudCollapsed then renderHudLogs() end
 			TweenService:Create(
 				hudFrame,
 				TweenInfo.new(0.12, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
@@ -2497,125 +2499,235 @@ do
 			):Play()
 		end)
 
-		copyBtn.MouseButton1Click:Connect(function()
-			local lines = {
-				"=== Atlas Activity Snapshot ===",
-				actionLbl.Text,
-				metaLbl.Text,
-				tasksLbl.Text,
-				"--- Recent Logs ---",
-			}
-			for _, item in ipairs(hudHistory) do
-				table.insert(lines, item.text)
+		-- Diagnostics stay local. Recording is opt-in and independent of HUD visibility.
+		local recBtn = copyBtn:Clone()
+		recBtn.Name = "Record"
+		recBtn.Position = UDim2.new(1, -160, 0.5, -10)
+		recBtn.Size = UDim2.new(0, 82, 0, 20)
+		recBtn.Text = "Record"
+		recBtn.Parent = hudBar
+		local motionLbl = makeHudLine(19, 16, Enum.Font.GothamMedium, 11, Color3.fromRGB(180,216,202), "")
+		local fileLbl = makeHudLine(167, 17, Enum.Font.Gotham, 11, Color3.fromRGB(192,198,208), "Record starts a local log. Stop saves it.")
+		local rec = { active=false, lines={}, part=1, busy=false }
+		local motion = { fps=0, frames=0, stalls=0, speed=0, idle=0, last=0, lastStats=0 }
+		local activity = { label="", expires=0, modeUntil=0, started=0 }
+		local function clockText(sec)
+			return string.format("%02d:%02d", math.floor(sec/60), math.floor(sec%60))
+		end
+
+		local function appendEvent(kind, text)
+			if not rec.active or #rec.lines >= 4000 then return end
+			local stamp = os.date("%Y-%m-%d %H:%M:%S")
+			local line = string.format("%s\t+%.3fs\t%s\t%s", stamp, os.clock()-rec.start, kind, text)
+			table.insert(rec.lines, line)
+		end
+
+		local function storeLog()
+			if rec.busy or #rec.lines == 0 then return end
+			rec.busy = true
+			local segment = rec.lines
+			rec.lines = {}
+			local path = string.format("%s-%02d.txt", rec.base, rec.part)
+			local ok = pcall(function()
+				if not isfolder("atlas") then makefolder("atlas") end
+				assert(not isfile(path))
+				local content = table.concat(segment, "\n") .. "\n"
+				assert(writefile(path, content) ~= false and isfile(path))
+			end)
+			if ok then
+				rec.part += 1
+				rec.saved = path
+				rec.failed = false
+				fileLbl.Text = "Saved  " .. path
+				if not rec.active then rec.lines = segment end
+			else
+				rec.active = false
+				for _,line in ipairs(rec.lines) do table.insert(segment,line) end
+				rec.lines = segment
+				rec.failed = true
+				fileLbl.Text = "Save failed. Copy log or tap Retry."
 			end
-			local okCopy = pcall(function()
-				if setclipboard then
-					setclipboard(table.concat(lines, "\n"))
-				end
-			end)
-			copyBtn.Text = okCopy and "OK" or "Err"
-			task.delay(1.2, function()
-				if copyBtn and copyBtn.Parent then
-					copyBtn.Text = "Copy"
-				end
-			end)
+			rec.busy = false
+		end
+
+		local function updateButtons()
+			recBtn.Text = rec.active and ("Stop  " .. clockText(os.clock()-rec.start)) or rec.failed and "Retry" or "Record"
+			recBtn.BackgroundColor3 = rec.active and Color3.fromRGB(154,53,60) or color_3
+		end
+
+		local function stopRecording()
+			if not rec.active or rec.busy then return end
+			appendEvent("STOP", "stalls=" .. tostring(motion.stalls-rec.stalls))
+			rec.active = false
+			storeLog()
+			updateButtons()
+		end
+
+		recBtn.MouseButton1Click:Connect(function()
+			if rec.busy then return end
+			if rec.active then stopRecording() return end
+			if rec.failed then storeLog() updateButtons() return end
+			local now = os.clock()
+			rec.base = "atlas/activity-" .. os.date("%Y%m%d-%H%M%S") .. "-" .. tostring(math.floor(now*1000))
+			rec.start, rec.lines, rec.part, rec.stalls = now, {}, 1, motion.stalls
+			rec.active = true
+			motion.lastStats = 0
+			fileLbl.Text = "Recording locally  /  Stop to save in atlas"
+			appendEvent("START", hudAction)
+			updateButtons()
+		end)
+
+		copyBtn.MouseButton1Click:Connect(function()
+			local lines = {}
+			if #rec.lines > 0 then
+				lines = rec.lines
+			else
+				lines = {actionLbl.Text, motionLbl.Text, metaLbl.Text, tasksLbl.Text}
+				for _, item in ipairs(hudHistory) do table.insert(lines, item.text) end
+			end
+			local ok = pcall(function() assert(setclipboard(table.concat(lines, "\n")) ~= false) end)
+			copyBtn.Text = ok and "OK" or "Err"
+			task.delay(1.2, function() if copyBtn.Parent then copyBtn.Text = "Copy" end end)
 		end)
 
 		logger.hudVisible = false
-
 		logger.toggleHud = function(show)
-			local isShown = show and true or false
-			logger.hudVisible = isShown
-			hudFrame.Visible = isShown
-		end
-
-		logger.setAction = function(text)
-			if type(text) == "string" and text ~= "" then
-				hudAction = text
-				actionLbl.Text = "Now: " .. text
-				if hudCollapsed then
-					hudTitle.Text = "Activity: " .. text
-				end
-			end
-		end
-
-		logger.setHudMode = function(modeText)
-			hudMode = modeText or ""
+			logger.hudVisible = not not show
+			hudFrame.Visible = logger.hudVisible
+			if logger.hudVisible then renderHudLogs() end
 		end
 
 		logger.hudPush = function(level, message)
-			local stamp = os.date("%H:%M:%S")
-			local line = "[" .. stamp .. "] " .. (level == "Warn" and "! " or level == "Error" and "x " or "") .. tostring(message)
+			local line = os.date("%H:%M:%S") .. "  " .. tostring(message)
 			table.insert(hudHistory, { text = line, color = levelColor(level), level = level })
-			if #hudHistory > 40 then
-				table.remove(hudHistory, 1)
-			end
-			if level == "Error" then
-				statusDot.BackgroundColor3 = Color3.fromRGB(218, 134, 134)
-			elseif level == "Warn" then
-				statusDot.BackgroundColor3 = Color3.fromRGB(224, 184, 112)
-			end
-			renderHudLogs()
+			if #hudHistory > 40 then table.remove(hudHistory, 1) end
+			if hudFrame.Visible and not hudCollapsed then renderHudLogs() end
 		end
 
-		task.spawn(function()
-			while ScreenGui and ScreenGui.Parent do
-				if hudFrame.Visible then
-					local activeNames = {}
-					if threads and threads.list then
-						for k, co in pairs(threads.list) do
-							if type(k) == "string" and k ~= "Tooltip" and k ~= "ActivityHud" and type(co) == "thread" and coroutine.status(co) ~= "dead" then
-								table.insert(activeNames, k)
-							end
-						end
-					end
-					table.sort(activeNames)
-					local activeStr = #activeNames > 0 and table.concat(activeNames, ", ") or "Idle"
-					tasksLbl.Text = "Active: " .. activeStr
+		-- Never call the dashboard logger for diagnostic events.
+		logger.observe = function(label, ttl, target)
+			local now = os.clock()
+			if activity.label ~= label or now >= activity.expires or (target and activity.target and target ~= activity.target) then
+				activity.started = now
+				appendEvent("ACTION", label)
+			end
+			activity.label, activity.expires, activity.target = label, now + (ttl or 1), target
+		end
+		logger.setAction = logger.observe
+		logger.setHudMode = function(modeText)
+			hudMode = modeText or ""
+			activity.modeUntil = os.clock() + 1.5
+		end
+		logger.endAction = function(prefix)
+			if string.sub(activity.label,1,#prefix) == prefix then
+				activity.expires, activity.target = 0, nil
+				appendEvent("END", activity.label)
+				activity.label = ""
+			end
+		end
+		logger.noteStall = function(d, delay)
+			motion.stalls += 1
+			appendEvent("STALL", string.format("%.1f studs, retry in %ds",d,delay))
+			logger.observe("Token stalled",0.45)
+		end
 
-					if #activeNames > 0 then
-						local last = hudHistory[#hudHistory]
-						if not last or (last.level ~= "Error" and last.level ~= "Warn") then
-							statusDot.BackgroundColor3 = Color3.fromRGB(132, 188, 154)
-						end
-					elseif not hudHistory[#hudHistory] or hudHistory[#hudHistory].level == "Info" then
-						statusDot.BackgroundColor3 = Color3.fromRGB(122, 166, 204)
-					end
-
-					local fieldText = currentFieldName or "-"
-					local moveText = (cfg and cfg.vars and cfg.vars.movement) or "-"
-					local bagText = "0%"
-					local posText = "-"
-
-					pcall(function()
-						local cs = localPlayer:FindFirstChild("CoreStats")
-						if cs then
-							local pol = cs:FindFirstChild("Pollen")
-							local cap = cs:FindFirstChild("Capacity")
-							if pol and cap and cap.Value > 0 then
-								bagText = tostring(math.floor(pol.Value / cap.Value * 100)) .. "%"
-							end
-						end
-					end)
-
-					pcall(function()
-						local char = localPlayer.Character
-						local hrp = char and char:FindFirstChild("HumanoidRootPart")
-						if hrp then
-							local p = hrp.Position
-							posText = string.format("%d,%d,%d", math.round(p.X), math.round(p.Y), math.round(p.Z))
-						end
-					end)
-
-					metaLbl.Text = string.format("Field: %s | %s | Bag: %s | XYZ: %s", fieldText, moveText, bagText, posText)
-
-					if hudAction == "Idle" and hudMode ~= "" and #activeNames > 0 then
-						actionLbl.Text = "Now: " .. hudMode .. (fieldText ~= "-" and (" (" .. fieldText .. ")") or "")
-					elseif #activeNames == 0 and hudAction ~= "Idle" and not string.find(hudAction, "Finished", 1, true) then
-						actionLbl.Text = "Now: " .. hudAction
+		logger.isMonitoring = function() return logger.hudVisible or rec.active end
+		logger.dupePhase = function(kind, obj)
+			if not logger.isMonitoring() then return end
+			local charge = obj.Name == true and obj.ChargeStart
+			local p = motion.prev
+			local target = obj.Position
+			local near = p and (p.X-target.X)^2 + (p.Z-target.Z)^2 <= 16
+			local phase = charge and " / Charging" or near and " / Waiting" or " / Approaching"
+			logger.observe(kind .. phase, 0.45, target)
+			if charge then activity.started = charge end
+		end
+		local function sample(now)
+			local char = localPlayer.Character
+			local root = char and char:FindFirstChild("HumanoidRootPart")
+			local hum = char and char:FindFirstChildOfClass("Humanoid")
+			local p = root and root.Position
+			local dt = now - motion.last
+			if p and motion.prev and dt > 0 and dt < 1 and motion.root == root then
+				local dx, dz = p.X-motion.prev.X, p.Z-motion.prev.Z
+				motion.speed = math.sqrt(dx*dx+dz*dz)/dt
+				motion.idle = motion.speed < 0.5 and motion.idle+dt or 0
+			else
+				motion.speed, motion.idle = 0, 0
+			end
+			motion.last, motion.prev, motion.root = now, p, root
+			local current = now < activity.expires
+			local action = current and activity.label or (now < activity.modeUntil and hudMode ~= "" and hudMode) or "Idle"
+			if not p or not hum or hum.Health <= 0 then action = "Waiting for character"
+			elseif state and state.fasttween then action = "Rare token travel"
+			elseif state and state.stop and not current then action = "Autofarm paused"
+			elseif not current and motion.speed >= 0.5 then action = "Moving" end
+			local timed = current and action == activity.label
+			if timed and activity.target and p then
+				local dx, dz = activity.target.X-p.X, activity.target.Z-p.Z
+				action ..= string.format("  %.1f st",math.sqrt(dx*dx+dz*dz))
+			end
+			if timed then action ..= string.format("  %.1fs", now-activity.started) end
+			hudAction = action
+			local xyz = p and string.format("%.0f,%.0f,%.0f", p.X,p.Y,p.Z) or "-"
+			local cs = localPlayer:FindFirstChild("CoreStats")
+			local pol = cs and cs:FindFirstChild("Pollen")
+			local cap = cs and cs:FindFirstChild("Capacity")
+			local bag = pol and cap and cap.Value>0 and tostring(math.floor(100*pol.Value/cap.Value)).."%" or "-"
+			if now-motion.lastStats >= 0.5 or not motion.field then
+				motion.field = "-"
+				if p and getFieldAt then
+					local ok, zone = pcall(getFieldAt,p)
+					if ok and zone then motion.field = zone.Name end
+				end
+			end
+			local meta = string.format("%s  |  Bag %s  |  XYZ %s",motion.field,bag,xyz)
+			local metrics = string.format("%d FPS  |  %.1f st/s  |  Still %.1fs  |  Stalls %d",motion.fps,motion.speed,motion.idle,motion.stalls)
+			if now-motion.lastStats >= 0.5 then
+				local names = {}
+				for k,co in pairs(threads.list) do
+					if type(k)=="string" and k~="Tooltip" and type(co)=="thread" and coroutine.status(co)~="dead" then
+						table.insert(names,k)
 					end
 				end
-				task.wait(0.5)
+				table.sort(names)
+				tasksLbl.Text = "Active  " .. (#names>0 and table.concat(names,", ") or "-")
+				appendEvent("SAMPLE", table.concat({action,metrics,meta,tasksLbl.Text}," | "))
+				motion.lastStats = now
+			end
+			if hudFrame.Visible then
+				hudTitle.Text = hudCollapsed and hudAction or "Atlas  /  Activity"
+				actionLbl.Text = hudAction
+				motionLbl.Text, metaLbl.Text = metrics, meta
+				statusDot.BackgroundColor3 = rec.active and Color3.fromRGB(255,104,104) or motion.idle>=1 and Color3.fromRGB(235,191,108) or Color3.fromRGB(131,213,167)
+				updateButtons()
+			end
+			if rec.active and #rec.lines >= 3900 and not rec.busy then storeLog() updateButtons() end
+		end
+
+		local fpsStart = os.clock()
+		local frameConn = RunService.RenderStepped:Connect(function()
+			if not (hudFrame.Visible or rec.active) then return end
+			motion.frames += 1
+			local now = os.clock()
+			if now-fpsStart >= 0.5 then
+				motion.fps = math.round(motion.frames/(now-fpsStart))
+				motion.frames, fpsStart = 0, now
+			end
+		end)
+		ScreenGui.Destroying:Connect(function()
+			frameConn:Disconnect()
+			stopRecording()
+		end)
+		task.spawn(function()
+			while ScreenGui and ScreenGui.Parent do
+				if hudFrame.Visible or rec.active then
+					local ok = pcall(sample, os.clock())
+					if not ok then actionLbl.Text = "Waiting for data" hudTitle.Text = "Waiting for data" end
+				else
+					motion.prev, motion.root, motion.frames, fpsStart = nil,nil,0,os.clock()
+				end
+				task.wait(0.2)
 			end
 		end)
 	end
@@ -8075,10 +8187,12 @@ do
 		local lastProgress = started
 		local best = math.huge
 
+		local diagnosticLabel = "Token / " .. tostring(entry.Buff or info.cat1 or "regular")
 		while true do
 			if not tracked or not state or humanoid.Health <= 0 then return end
 			if tokenSys.map[entry.ID] ~= info then return true end
 			local now = os.clock()
+			logger.observe(diagnosticLabel, 0.5, entry.Position)
 			local dx = entry.Position.X - root.Position.X
 			local dz = entry.Position.Z - root.Position.Z
 			local d = math.sqrt(dx * dx + dz * dz)
@@ -8095,6 +8209,7 @@ do
 				-- Keep the token until it expires. Other targets can be picked right away.
 				entry.retryDelay = math.min(3, (entry.retryDelay or 0.5) * 2)
 				entry.retryAfter = now + entry.retryDelay
+				logger.noteStall(d, entry.retryDelay)
 				if logger.hudVisible and logger.hudPush and now >= (tokenSys.nextStallLog or 0) then
 					tokenSys.nextStallLog = now + 3
 					logger.hudPush("Info", string.format("Token stalled at %.1f studs, retry in %ds", d, entry.retryDelay))
@@ -8301,9 +8416,7 @@ do
 
 	goTo = function(target, label, gentleTween)
 		if distanceTo(target) > 10 then
-			if logger.setAction then
-				logger.setAction(string.format("Moving (%s) -> %s (%d,%d,%d)", tostring(cfg.vars.movement), tostring(label or "Target"), math.round(target.X), math.round(target.Y), math.round(target.Z)))
-			end
+			logger.observe("Travel / " .. tostring(cfg.vars.movement) .. " / " .. tostring(label or "Target"), 12, target)
 			if not state.fasttween then
 				state.stopface = true
 			else
@@ -8322,6 +8435,7 @@ do
 				tweenTo(target, gentleTween)
 			end
 
+			logger.endAction("Travel / ")
 			if distanceTo(target) > 10 then
 				error("return", 0)
 			else
@@ -52330,6 +52444,7 @@ Content-Disposition: form-data; name="file[0]"; filename="image.png"
 
 			local now = os.clock()
 
+			local kind = trackedKey == "dupedsmiley" and "Smiley" or trackedKey == "dupedbear" and "Duped Bear" or "Duped Token"
 			while true do
 				if not RunService.Heartbeat:Wait() then
 					return
@@ -52338,6 +52453,7 @@ Content-Disposition: form-data; name="file[0]"; filename="image.png"
 						break
 					end
 
+					logger.dupePhase(kind, targetObject)
 					if targetObject.Name ~= true or not targetObject.ChargeStart then
 						continue
 					end
@@ -52348,6 +52464,7 @@ Content-Disposition: form-data; name="file[0]"; filename="image.png"
 				end
 			end
 
+			logger.endAction(kind .. " / ")
 			tracked[trackedKey][targetObject] = nil
 			return true
 		end
@@ -52358,6 +52475,11 @@ Content-Disposition: form-data; name="file[0]"; filename="image.png"
 
 		collectTarget = function(options)
 			local targetKind, targetObject = pickTarget(options)
+			if targetKind and targetKind ~= "Token" then
+				logger.observe("Target / " .. tostring(targetKind), 3)
+			elseif not targetKind and not options.ignoreflower and (not nextMoveTime or nextMoveTime < os.clock()) then
+				logger.observe("Scanning field", 0.25)
+			end
 			if targetKind == "Token" then
 				return collectToken(targetObject)
 			end
@@ -52408,7 +52530,7 @@ Content-Disposition: form-data; name="file[0]"; filename="image.png"
 					local pos = targetObject.Position - Vector3.new(0, 10, 0)
 					local ready, _, reason, count = tokenSys.smileyReady(start, pos, targetObject)
 					if not ready then return end
-					if logger.hudVisible and logger.setAction then
+					if logger.isMonitoring() and logger.setAction then
 						logger.setAction(string.format("Smiley %d/%d (%s)", count, tonumber(cfg.autofarm.smileyminduped) or 5, reason))
 					end
 				end
@@ -52461,6 +52583,7 @@ Content-Disposition: form-data; name="file[0]"; filename="image.png"
 				local target = randomFieldPosition(options)
 
 				if not target or not options.loot and not options.skipoverlap and not (not cfg.autofarm.farmballoons2 and not cfg.autofarm.farmmarks or questTasks:check(target)) then
+					logger.observe(target and "Waiting / Outside marks or balloons" or "Waiting / No field point", 0.24)
 					nextMoveTime = os.clock() + 0.2
 				else
 					local distance = distanceTo(target, true)
@@ -52468,8 +52591,10 @@ Content-Disposition: form-data; name="file[0]"; filename="image.png"
 					if distance > 5 then
 						local travelTime = distance / getHumanoid().WalkSpeed
 						nextMoveTime = os.clock() + (travelTime > 1 and 1 or travelTime)
+						logger.observe("Walk / Field point", math.min(travelTime, 1), target)
 						getHumanoid():MoveTo(target)
 					else
+						logger.observe("Waiting / Already nearby", 0.24)
 						nextMoveTime = os.clock() + 0.2
 					end
 				end
@@ -52477,6 +52602,7 @@ Content-Disposition: form-data; name="file[0]"; filename="image.png"
 		end
 
 		walkPattern = function()
+			logger.observe("Walk / Pattern", 3)
 			local x = vector.X
 			local z = vector.Z
 			local pattern = patterns[cfg.autofarm.pattern]
@@ -56711,6 +56837,7 @@ Content-Disposition: form-data; name="file[0]"; filename="image.png"
 				end
 			end
 
+			logger.observe("Conversion / Waiting", 5)
 			task.wait(5)
 			state.conversions = state.conversions + 1
 		end
@@ -66400,7 +66527,9 @@ do
 					v134()
 				end)
 
+				if not n then logger.endAction("Travel / ") end
 				if not n and O ~= "return" and not string.find(O, "invalid key to 'next'", 1, true) then
+					logger.observe("Autofarm / Error wait", 1)
 					task.wait()
 					logger.warn(O)
 					task.wait(1)
@@ -70816,7 +70945,7 @@ more accurate dodging]],
 					if logger.toggleHud then
 						logger.toggleHud(n)
 					end
-				end, "misc", "bughud", { Tooltip = "Compact draggable overlay showing current action,\nfield, XYZ coordinates, active tasks & recent logs" })
+				end, "misc", "bughud", { Tooltip = "Live actions, movement, FPS and stalls.\nRecord / Stop saves a timestamped log in atlas." })
 
 				if cfg.misc.bughud and logger.toggleHud then
 					logger.toggleHud(true)
