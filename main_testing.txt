@@ -2565,6 +2565,8 @@ do
 		local modeLine=makeHudLine(0,16,Enum.Font.Gotham,11,Color3.fromRGB(169,202,223),"")
 		row("Star Saw",delayLine)
 		row("Star Saw",modeLine)
+		local ownerLine=makeHudLine(0,16,Enum.Font.Gotham,11,Color3.fromRGB(169,202,223),"Stinger Owner: Idle")
+		row("Star Saw",ownerLine)
 		local lists={}
 		for _,name in ipairs(sections) do
 			if sources[name] then
@@ -2644,7 +2646,7 @@ do
 			refreshGroups()
 		end)
 		refreshGroups()
-		local eventGroup={ACTION="Activity",END="Activity",RESULT="Activity",STALL="Movement",MOVE="Movement",PICK="Token decisions",STAR="Star Saw",ABILITY="Star Saw",PASSIVES="Star Saw",SAW_CONFIG="Star Saw",STINGER="Star Saw",SAW_ALERT="Star Saw",SYNC="Star Saw"}
+		local eventGroup={ACTION="Activity",END="Activity",RESULT="Activity",STALL="Movement",MOVE="Movement",PICK="Token decisions",STAR="Star Saw",ABILITY="Star Saw",PASSIVES="Star Saw",SAW_CONFIG="Star Saw",STINGER="Star Saw",SAW_ALERT="Star Saw",SYNC="Star Saw",STINGER_OWNER="Star Saw"}
 		local function appendEvent(kind, text)
 			if not rec.active or #rec.lines >= 4000 then return end
 			if eventGroup[kind] and not enabled(eventGroup[kind]) then return end
@@ -2691,6 +2693,19 @@ do
 			sawProbe = {seen=setmetatable({}, {__mode="k"}), nextRead=0, nextGrid=0}
 		end
 		resetSaw()
+		-- Observe the active route without issuing material requests.
+		function logger.stingerRoute(owner)
+			logger.stingerSeen=os.clock()
+			logger.stingerOwner=owner
+			if rec.active and sawProbe.owner~=owner then
+				appendEvent("STINGER_OWNER",owner)
+				sawProbe.owner=owner
+			end
+		end
+		function logger.readStingerRoute(now)
+			if not logger.stingerSeen or now-logger.stingerSeen>5 then return "Idle" end
+			return logger.stingerOwner
+		end
 		
 		local function sawSignal(name, data)
 			if not enabled("Star Saw") then return end
@@ -2821,7 +2836,14 @@ do
 				local n=tonumber(x)
 				return (n==0 or n==1 or n==2) and tostring(n).."/3" or "?"
 			end
+			local owner=logger.readStingerRoute(now)
+			ownerLine.Text="Stinger Owner: "..owner
+			if rec.active and p.owner~=owner then
+			    appendEvent("STINGER_OWNER",owner)
+			    p.owner=owner
+			end
 			local status=c.sawSync and (tokenSys and tokenSys.sawState and tokenSys.sawState.status or "Waiting for farm") or "Off"
+			if owner~="Toys" then status="Inactive" end
 			local timing=string.format("delay=%s elapsed=%s remaining=%s source=%s aura=%s sync=%s prep=%s repeat=%s status=%s",delay,secs(elapsed),secs(remaining),source or "-",aura or "-",flag(c.sawSync),flag(c.sawPrep),flag(c.sawRepeat),status)
 			delayLine.Text=string.format("%s %s  |  Delay %ss  |  Left %s",aura or "Idle",secs(elapsed),delay,secs(remaining))
 			modeLine.Text="Pre-stack "..flag(c.sawPrep).."  |  Reactivate "..flag(c.sawRepeat).."  |  "..(source or "-")
@@ -2839,7 +2861,7 @@ do
 				if requested and p.checked and requested~=p.requested then appendEvent("STINGER","request recorded") end
 				p.checked,p.requested=true,requested
 				appendEvent("STAR",table.concat({diagLines[5].Text,diagLines[6].Text,diagLines[7].Text,"iconText="..iconText,
-					timing,"raw="..raw,"barY="..(bar and string.format("%.3f",bar) or "?"),"abilityFeed="..tostring(tokenSys and tokenSys.abilityHooked or false)}," | "))
+					timing,"owner="..owner,"raw="..raw,"barY="..(bar and string.format("%.3f",bar) or "?"),"abilityFeed="..tostring(tokenSys and tokenSys.abilityHooked or false)}," | "))
 			end
 		end
 		local function safeSampleSaw(now)
@@ -3136,7 +3158,7 @@ do
 				if enabled("Star Saw") then
 					safeSampleSaw(now)
 					local v=tokenSys and tokenSys.sawState
-					syncLine.Text=cfg.toys.sawSync and ("Sync  |  "..(v and v.status or "Waiting for farm")) or "Star Saw sync off"
+					syncLine.Text=cfg.toys.sawSync and (logger.readStingerRoute(now)~="Toys" and "Sync  |  Inactive" or ("Sync  |  "..(v and v.status or "Waiting for farm")) ) or "Star Saw sync off"
 				end
 				if not pcall(reportObjects) then appendEvent("OBJECTS","read unavailable") end
 				if #fields>0 then appendEvent("SAMPLE",table.concat(fields," | ")) end
@@ -53286,6 +53308,7 @@ logger.moveSource("Path")
 		end
 
 		farmStep = function(options)
+			if options.loot and not options.combatStep and not options.rbc then logger.stingerRoute("Paused (Loot)") end
 			local handled, reason = collectTarget(options)
 			-- Re-evaluate on the next heartbeat before starting a random walk.
 			if reason == "token-stalled" then return end
@@ -54966,7 +54989,7 @@ logger.moveSource("Path")
 						tokenSys.syncSaw(materials2)
 						continue
 					end
-					if not (materialName ~= "Stinger" or not useOptions.Starsaw and (not cfg.toys.materials or not materials2 or not materials2[1] or not materials2[7] or not buffs["Pop Star Aura"] and not buffs["Scorching Star Aura"] and not buffs["Gummy Star Aura"])) then
+					if not (materialName ~= "Stinger" or not useOptions.Starsaw and (useOptions.Skip or not cfg.toys.materials or not materials2 or not materials2[1] or not materials2[7] or not buffs["Pop Star Aura"] and not buffs["Scorching Star Aura"] and not buffs["Gummy Star Aura"])) then
 						local ok = not cache.Materials[materialName]
 
 						if not ok then
@@ -55388,6 +55411,7 @@ logger.moveSource("Path")
 					local antChallenge2 = cfg.combat.stingers and cfg.combat.wlstingers and cfg.combat.wlstingers["Ant Challenge"]
 					local antChallenge3 = cfg.combat.starsaw and cfg.combat.wlstarsaw and cfg.combat.wlstarsaw["Ant Challenge"]
 
+					logger.stingerRoute((antChallenge2 or antChallenge3) and "Combat" or "Combat (Off)")
 					if not (not antChallenge2 and not antChallenge3) then
 						useItems({ Skip = true, Stingers = antChallenge2, Starsaw = antChallenge3 })
 					end
@@ -58449,12 +58473,13 @@ do
 						local stickBug = cfg.combat.stingers and cfg.combat.wlstingers and cfg.combat.wlstingers["Stick Bug"]
 						local stickBug2 = cfg.combat.starsaw and cfg.combat.wlstarsaw and cfg.combat.wlstarsaw["Stick Bug"]
 
+						logger.stingerRoute((stickBug or stickBug2) and "Combat" or "Combat (Off)")
 						if not (not stickBug and not stickBug2) then
 							useItems({ Skip = true, Stingers = stickBug, Starsaw = stickBug2 })
 						end
 
 						if not cfg.stickbug.circle then
-							farmStep({
+							farmStep({ combatStep = true,
 								origin = platform.Position,
 								loot = true,
 								range = 30,
@@ -58515,6 +58540,7 @@ do
 						end
 
 						farmOptions.avoid = avoid
+						farmOptions.combatStep = true
 						farmStep(farmOptions)
 					end
 				end
@@ -58881,11 +58907,12 @@ do
 				local commandoChick = cfg.combat.stingers and cfg.combat.wlstingers and cfg.combat.wlstingers["Commando Chick"]
 				local commandoChick2 = cfg.combat.starsaw and cfg.combat.wlstarsaw and cfg.combat.wlstarsaw["Commando Chick"]
 
+				logger.stingerRoute((commandoChick or commandoChick2) and "Combat" or "Combat (Off)")
 				if not (not commandoChick and not commandoChick2) then
 					useItems({ Skip = true, Stingers = commandoChick, Starsaw = commandoChick2 })
 				end
 
-				farmStep({ loot = true, avoid = avoidList, ignorefield = true })
+				farmStep({ combatStep = true, loot = true, avoid = avoidList, ignorefield = true })
 			end
 
 			if getHumanoid().Health == 0 then
@@ -58997,11 +59024,12 @@ do
 				local commandoChick = cfg.combat.stingers and cfg.combat.wlstingers and cfg.combat.wlstingers["Commando Chick"]
 				local commandoChick2 = cfg.combat.starsaw and cfg.combat.wlstarsaw and cfg.combat.wlstarsaw["Commando Chick"]
 
+				logger.stingerRoute((commandoChick or commandoChick2) and "Combat" or "Combat (Off)")
 				if not (not commandoChick and not commandoChick2) then
 					useItems({ Skip = true, Stingers = commandoChick, Starsaw = commandoChick2 })
 				end
 
-				farmStep({
+				farmStep({ combatStep = true,
 					origin = commandoRoot.Position,
 					loot = true,
 					range = 30,
@@ -59161,6 +59189,7 @@ do
 					local mondoChick = cfg.combat.stingers and cfg.combat.wlstingers and cfg.combat.wlstingers["Mondo Chick"]
 					local mondoChick2 = cfg.combat.starsaw and cfg.combat.wlstarsaw and cfg.combat.wlstarsaw["Mondo Chick"]
 
+					logger.stingerRoute((mondoChick or mondoChick2) and "Combat" or "Combat (Off)")
 					if not (not mondoChick and not mondoChick2) then
 						useItems({ Skip = true, Stingers = mondoChick, Starsaw = mondoChick2 })
 					end
@@ -59279,6 +59308,7 @@ do
 		local stumpSnail2 = cfg.combat.stingers and cfg.combat.wlstingers and cfg.combat.wlstingers["Stump Snail"]
 		local stumpSnail3 = cfg.combat.starsaw and cfg.combat.wlstarsaw and cfg.combat.wlstarsaw["Stump Snail"]
 
+		logger.stingerRoute((stumpSnail2 or stumpSnail3) and "Combat" or "Combat (Off)")
 		if not (not stumpSnail2 and not stumpSnail3) then
 			useItems({ Skip = true, Stingers = stumpSnail2, Starsaw = stumpSnail3 })
 		end
@@ -59673,6 +59703,7 @@ do
 								local coconutCrab = cfg.combat.stingers and cfg.combat.wlstingers and cfg.combat.wlstingers["Coconut Crab"]
 								local coconutCrab2 = cfg.combat.starsaw and cfg.combat.wlstarsaw and cfg.combat.wlstarsaw["Coconut Crab"]
 
+								logger.stingerRoute((coconutCrab or coconutCrab2) and "Combat" or "Combat (Off)")
 								if not (not coconutCrab and not coconutCrab2 and not cfg.combat.craboil) then
 									useItems({ Skip = true, Stingers = coconutCrab, Starsaw = coconutCrab2, Oil = cfg.combat.craboil })
 								end
@@ -59796,11 +59827,12 @@ do
 								local coconutCrab = cfg.combat.stingers and cfg.combat.wlstingers and cfg.combat.wlstingers["Coconut Crab"]
 								local coconutCrab2 = cfg.combat.starsaw and cfg.combat.wlstarsaw and cfg.combat.wlstarsaw["Coconut Crab"]
 
+								logger.stingerRoute((coconutCrab or coconutCrab2) and "Combat" or "Combat (Off)")
 								if not (not coconutCrab and not coconutCrab2 and not cfg.combat.craboil) then
 									useItems({ Skip = true, Stingers = coconutCrab, Starsaw = coconutCrab2, Oil = cfg.combat.craboil })
 								end
 
-								farmStep({
+								farmStep({ combatStep = true,
 									origin = vector2,
 									loot = true,
 									range = 30,
@@ -59943,11 +59975,12 @@ do
 						local snowbear = cfg.combat.stingers and cfg.combat.wlstingers and cfg.combat.wlstingers.Snowbear
 						local snowbear2 = cfg.combat.starsaw and cfg.combat.wlstarsaw and cfg.combat.wlstarsaw.Snowbear
 
+						logger.stingerRoute((snowbear or snowbear2) and "Combat" or "Combat (Off)")
 						if not (not snowbear and not snowbear2) then
 							useItems({ Skip = true, Stingers = snowbear, Starsaw = snowbear2 })
 						end
 
-						farmStep({ loot = true, avoid = { [v132.Position] = v132.Size.X + 20 } })
+						farmStep({ combatStep = true, loot = true, avoid = { [v132.Position] = v132.Size.X + 20 } })
 					end
 
 					local options = { ignoreprio = true, loot = true }
@@ -63463,6 +63496,7 @@ do
 									farmState:Handle()
 								end
 
+								logger.stingerRoute(cfg.rbc.materialsenabled and cfg.rbc.materials.Stinger and cfg.rbc.materials.Stinger[1] and "RBC" or "RBC (Off)")
 								if not cfg.rbc.materialsenabled or not cfg.rbc.materials.Stinger or not cfg.rbc.materials.Stinger[1] then
 									if cfg.rbc.materialsenabled then
 										useItems({
@@ -63973,11 +64007,12 @@ do
 					local roboParty = cfg.combat.stingers and cfg.combat.wlstingers and cfg.combat.wlstingers["Robo Party"]
 					local roboParty2 = cfg.combat.starsaw and cfg.combat.wlstarsaw and cfg.combat.wlstarsaw["Robo Party"]
 
+					logger.stingerRoute((roboParty or roboParty2) and "Combat" or "Combat (Off)")
 					if not (not roboParty and not roboParty2) then
 						useItems({ Skip = true, Stingers = roboParty, Starsaw = roboParty2 })
 					end
 
-					farmStep({
+					farmStep({ combatStep = true,
 						loot = true,
 						avoid = avoidMap,
 						origin = partyMob and partyMob.v.Position or nil,
@@ -65439,6 +65474,7 @@ do
 					farmState:Handle()
 				end
 
+				logger.stingerRoute(cfg.toys.materials and cfg.toys.materials2 and cfg.toys.materials2.Stinger and cfg.toys.materials2.Stinger[1] and "Toys" or "Toys (Off)")
 				if not (not cfg.toys.materials and not options.gooquest) then
 					useItems({ Gumdrops = options.gooquest })
 				end
