@@ -45784,7 +45784,16 @@ Content-Disposition: form-data; name="payload_json"
 		return values
 	end
 
-	discord.authWarnings={}
+discord.authWarnings={}
+	discord.statusLabels={}
+	function discord.status(service,value)
+		local label=discord.statusLabels[service]
+		if label then label.Text=service.." | "..value end
+	end
+	function discord.statusResult(sent,reason)
+		if sent then return "Sent" end
+		return (reason or ""):match("HTTP %d+") or "Failed"
+	end
 	function discord.dashboardWarning(context,reason)
 		if reason and reason:sub(1,8)=="HTTP 401" then
 			if discord.authWarnings[context]==reason then return end
@@ -45796,7 +45805,8 @@ Content-Disposition: form-data; name="payload_json"
 	end
 	
 	function discord.dashboardPost(request,context)
-		local ok,response=pcall(http_request,request)
+local ok,response=pcall(http_request,request)
+		if request.Headers["X-API-Key"]~=cfg.webhook.key or not cfg.webhook.dashboard then return false,"Settings changed" end
 		local code=ok and type(response)=="table" and tonumber(response.StatusCode)
 		if code and code>=200 and code<300 and response.Success~=false then
 			discord.dashboardWarning(context,nil)
@@ -45836,7 +45846,11 @@ Content-Disposition: form-data; name="payload_json"
 		end
 		discord.graphBusy=true
 		discord.graphNext=os.clock()+10
+discord.status("GumTune graph","Sending")
 		local ok,sent,reason=pcall(discord.dashboardPost,request,context)
+		if key==cfg.webhook.key and cfg.webhook.dashboard then
+			discord.status("GumTune graph",discord.statusResult(ok and sent,reason))
+		end
 		discord.graphBusy=false
 		if not ok then return false,"Graph request failed" end
 		return sent,reason
@@ -46713,12 +46727,14 @@ Content-Disposition: form-data; name="payload_json"
 			end
 			if not ok then
 				task.wait()
-				logger.warn(result)
+discord.status("GumTune graph","Data error")
+				logger.warn("Dashboard graph: Could not prepare data")
 			end
 		end
 
 		if not toDiscord then return end
 		local function failed(message)
+discord.status("Discord graph",discord.statusResult(false,message))
 			if not isTest then logger.warn("Discord graph:",message) end
 			return false,message
 		end
@@ -46732,7 +46748,8 @@ Content-Disposition: form-data; name="payload_json"
 		end
 		if discord.renderingGraph then return failed("Graph already rendering") end
 		discord.renderingGraph=true
-		local destination=cfg.webhook.graphurl
+local destination=cfg.webhook.graphurl
+		discord.status("Discord graph","Rendering")
 		local series={current=value,extra=graph.buff_values2,rates=graph.honeyRates or {}}
 		local rendered,graphImage=pcall(discord.makeChart,payload,intervalEnd,series)
 		local basic=not rendered or type(graphImage)~="string"
@@ -46767,12 +46784,15 @@ local body=table.concat({
 	'Content-Disposition: form-data; name="files[0]"; filename="image.png"',
 	"Content-Type: image/png","",graphImage,"--"..boundary.."--",""
 },crlf)
+discord.status("Discord graph","Sending")
 local sent,reason=post({
 	Method="POST",Url=destination,
 	Headers={["Content-Type"]="multipart/form-data; boundary="..boundary},
 	Body=body,
 })
+if cfg.webhook.graphurl~=destination or not cfg.webhook.graph then return false,"Discord settings changed" end
 if not sent then return failed("Discord: "..reason) end
+discord.status("Discord graph",basic and "Basic HTTP OK" or "HTTP OK")
 return true
 	end
 
@@ -46911,7 +46931,7 @@ return true
 		end
 	end
 
-	discord.SendDashboard = function()
+discord.syncAccount = function(ticket)
 	if state.disconnect or not cfg.webhook.dashboard then return false,"Dashboard disabled" end
 	local key=cfg.webhook.key
 	if type(key)~="string" or not key:find("%S") then return false,"Missing API key" end
@@ -46927,7 +46947,7 @@ return true
 		return false,table.concat(failures," | ")
 	end
 	local function sendPart(request)
-		if state.disconnect or not cfg.webhook.dashboard or cfg.webhook.key~=key then
+if discord.syncTicket~=ticket or state.disconnect or not cfg.webhook.dashboard or cfg.webhook.key~=key then
 			return recordFailure("Settings changed")
 		end
 		local sent,reason=discord.dashboardPost(request,"Dashboard "..stage)
@@ -46940,6 +46960,7 @@ return true
 		Url="https://api.gumtune.net/accounts/"..tostring(localPlayer.UserId),
 		Headers={["X-API-Key"]=key},
 	})
+if discord.syncTicket~=ticket or cfg.webhook.key~=key or not cfg.webhook.dashboard or state.disconnect then return false,"Settings changed" end
 	local code=ok and type(response)=="table" and tonumber(response.StatusCode)
 	if code~=401 then discord.dashboardWarning("Dashboard sync: "..stage,nil) end
 	if not code then return recordFailure("Network error") end
@@ -46965,6 +46986,7 @@ return true
 		elseif code==429 then reason=reason.." (rate limited)" end
 		return recordFailure(reason)
 	end
+discord.status("GumTune account","Syncing")
 	stage="POST /macro-stats"
 		local ok2, result2 = pcall(function()
 			local start = state.start
@@ -47552,7 +47574,7 @@ return true
 			}
 
 			sendPart({
-				Headers = { ["Content-Type"] = "application/json", ["X-API-Key"] = cfg.webhook.key },
+				Headers = { ["Content-Type"] = "application/json", ["X-API-Key"] = key },
 				Method = "POST",
 				Url = "https://api.gumtune.net/macro-stats",
 				Body = HttpService:JSONEncode(payload),
@@ -47597,7 +47619,7 @@ return true
 			end
 
 			sendPart({
-				Headers = { ["Content-Type"] = "application/json", ["X-API-Key"] = cfg.webhook.key },
+				Headers = { ["Content-Type"] = "application/json", ["X-API-Key"] = key },
 				Method = "POST",
 				Url = "https://api.gumtune.net/inventory",
 				Body = HttpService:JSONEncode(inventoryPayload),
@@ -47778,7 +47800,7 @@ return true
 			end
 
 			sendPart({
-				Headers = { ["Content-Type"] = "application/json", ["X-API-Key"] = cfg.webhook.key },
+				Headers = { ["Content-Type"] = "application/json", ["X-API-Key"] = key },
 				Method = "POST",
 				Url = "https://api.gumtune.net/hive-state",
 				Body = HttpService:JSONEncode(hivePayload),
@@ -47799,7 +47821,7 @@ return true
 			end
 
 			sendPart({
-				Headers = { ["Content-Type"] = "application/json", ["X-API-Key"] = cfg.webhook.key },
+				Headers = { ["Content-Type"] = "application/json", ["X-API-Key"] = key },
 				Method = "POST",
 				Url = "https://api.gumtune.net/sticker-index",
 				Body = HttpService:JSONEncode(stickerPayload),
@@ -47811,7 +47833,47 @@ return true
 		if not result2 or #failures>0 then return false,table.concat(failures," | ") end
 	return true
 	end
+function discord.SendDashboard()
+	local key=cfg.webhook.key
+	if not cfg.webhook.dashboard or state.disconnect then return false,"Dashboard disabled" end
+	if type(key)~="string" or not key:find("%S") then
+		discord.status("GumTune account","Missing key")
+		return false,"Missing API key"
+	end
+	discord.pendingKey=nil
+	if discord.syncTicket then return false,"Sync in progress" end
+	local ticket={}
+	discord.syncTicket=ticket
+	discord.status("GumTune account","Checking")
+	local ok,sent,reason=pcall(discord.syncAccount,ticket)
+	if discord.syncTicket~=ticket then return false,"Settings changed" end
+	discord.syncTicket=nil
+	if cfg.webhook.key~=key or not cfg.webhook.dashboard or state.disconnect then return false,"Settings changed" end
+	if not ok then sent,reason=false,"Sync failed" end
+	local result=sent and "Synced" or discord.statusResult(false,reason)
+	if reason and reason:find("spaces around",1,true) then result="Key has spaces" end
+	discord.status("GumTune account",result)
+	return sent,reason
+end
 
+function discord.updateKey(value)
+	local settings=cfg.webhook
+	if settings.key==value then return end
+	settings.key=value
+	discord.authWarnings={}
+	discord.syncTicket=nil
+	local revision={}
+	discord.pendingKey=revision
+	if not settings.dashboard then return end
+	discord.status("GumTune graph","Idle")
+	if not value:find("%S") then discord.status("GumTune account","Missing key") return end
+	discord.status("GumTune account","Pending")
+	task.delay(1,function()
+		if discord.pendingKey==revision and settings.key==value and settings.dashboard and not state.disconnect then
+			discord:SendDashboard()
+		end
+	end)
+end
 	discord.Items = function(reportChanges)
 		if not inventory.start then
 			inventory.start = inventory:Fetch()
@@ -71930,7 +71992,9 @@ more accurate dodging]],
 
 				webhookFolder.Toggle(true, true)
 
+discord.statusLabels["Discord graph"]=graphFolder.AddLabel("Discord graph | Idle")
 				graphFolder.AddSwitch("Enabled", function(n)
+					discord.status("Discord graph",n and "Idle" or "Off")
 					discord:GraphStart(n or webhook2.dashboard)
 					watchAlerts(n)
 				end, "webhook", "graph")
@@ -71957,7 +72021,12 @@ more accurate dodging]],
 
 				graphFolder.Toggle(true, true)
 
+discord.statusLabels["GumTune account"]=dashboardFolder.AddLabel("GumTune account | Idle")
+				discord.statusLabels["GumTune graph"]=dashboardFolder.AddLabel("GumTune graph | Idle")
 				dashboardFolder.AddSwitch("Enabled", function(enabled)
+					if not enabled then discord.syncTicket=nil discord.pendingKey=nil end
+					discord.status("GumTune account",enabled and "Idle" or "Off")
+					discord.status("GumTune graph",enabled and "Idle" or "Off")
 					discord:GraphStart(enabled or webhook2.graph)
 					watchAlerts(enabled)
 
@@ -71980,8 +72049,8 @@ more accurate dodging]],
 				end, "webhook", "dashboard")
 
 				dashboardFolder.AddTextBox("API Key", function(n)
-					if webhook2.key~=n then discord.authWarnings={} end
-					webhook2.key = n
+discord.updateKey(n)
+
 					saveConfig()
 				end, webhook2.key, true)
 
