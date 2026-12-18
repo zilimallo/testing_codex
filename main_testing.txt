@@ -382,6 +382,7 @@ local cfg = {
 		anonymous = false,
 		mobiletoggle = false,
 		console = false,
+		activityGroups = false,
 		bughud = true,
 		custompatterns = false,
 		farmmultiplefields = false,
@@ -654,6 +655,10 @@ local cfg = {
 		shrineamount = 1,
 		farmwinds = false,
 		windsblacklist = false,
+		sawSync = false,
+		sawDelay = 0,
+		sawPrep = false,
+		sawRepeat = false,
 		materials = false,
 		materials2 = false,
 		stickerstacker = false,
@@ -2494,7 +2499,7 @@ do
 			hudCollapsed = not hudCollapsed
 			minBtn.Text = hudCollapsed and "+" or "-"
 			hudBody.Visible = not hudCollapsed
-			hudTitle.Text = hudCollapsed and hudAction or "Atlas  /  Activity"
+			hudTitle.Text = hudCollapsed and (actionLbl.Visible and hudAction or "Atlas") or "Atlas  /  Activity"
 			if not hudCollapsed then renderHudLogs() end
 			TweenService:Create(
 				hudFrame,
@@ -2519,13 +2524,163 @@ do
 			return string.format("%02d:%02d", math.floor(sec/60), math.floor(sec%60))
 		end
 
+		local sections={"Activity","Movement","Field & bag","Tasks","Token decisions","Star Saw","Console"}
+		local sources={}
+		local function group(name,keys)
+			table.insert(sections,name)
+			sources[name]=string.split(keys," ")
+		end
+		group("Token objects","tokens tokenlink")
+		group("Dupes & Smiley","dupedbear dupedsmiley dupedtokens")
+		group("Precise & marks","precise precise2 precisemark marks triangulate")
+		group("Field effects","flames balloons bubbles clouds petals fuzzbombs blooms leaves showers")
+		group("Coconuts & abilities","coconuts combococonuts puppyball guiding meteors")
+		group("Field events","planters sprouts puffshrooms stickers fireflies sprinklers totems")
+		group("Enemies","mobs aphids vicious giftedvicious windy windymob")
+		group("Bosses","cococrab commando kingbeetle snowbear stumpsnail tunnelbear stickbug mondo")
+		group("Hazards","antfire avoid crabcoconuts grenades cogsaws")
+		group("Robo Bear","cogs mech cogturrets goldcogs megamech partycog partymech partycogturret partymegamech")
+		group("Other state","slots stickbugtext comboamount corruptedfield gummybeacon precisegroup")
+		for _,name in ipairs({"Buffs","Materials","Nectar","Field boosts"}) do
+			table.insert(sections,name)
+			sources[name]={}
+		end
+		local function enabled(name)
+			local t=cfg and cfg.misc and cfg.misc.activityGroups
+			if type(t)=="table" and t[name]~=nil then return t[name]==true end
+			return sources[name]==nil
+		end
+		local rows={}
+		local function row(name,label)
+			table.insert(rows,{group=name,label=label})
+		end
+		row("Activity",actionLbl)
+		row("Movement",motionLbl)
+		row("Field & bag",metaLbl)
+		row("Tasks",tasksLbl)
+		for i,label in ipairs(diagLines) do row(i<=4 and "Token decisions" or "Star Saw",label) end
+		local syncLine=makeHudLine(0,16,Enum.Font.Gotham,11,Color3.fromRGB(255,211,127),"")
+		row("Star Saw",syncLine)
+		local lists={}
+		for _,name in ipairs(sections) do
+			if sources[name] then
+				local label=makeHudLine(0,16,Enum.Font.Gotham,11,Color3.fromRGB(158,215,191),"")
+				label.TextWrapped=true
+				label.TextTruncate=Enum.TextTruncate.None
+				label.AutomaticSize=Enum.AutomaticSize.Y
+				lists[name]=label
+				row(name,label)
+			end
+		end
+		for _,label in ipairs(logSlots) do row("Console",label) end
+		divider.Visible=false
+		local function scroll()
+			local pane=Instance.new("ScrollingFrame")
+			pane.Size=UDim2.new(1,0,1,-26)
+			pane.BackgroundTransparency=1
+			pane.BorderSizePixel=0
+			pane.ScrollBarThickness=4
+			pane.CanvasSize=UDim2.new()
+			pane.AutomaticCanvasSize=Enum.AutomaticSize.Y
+			pane.ScrollingDirection=Enum.ScrollingDirection.Y
+			pane.ZIndex=22
+			pane.Parent=hudBody
+			local layout=Instance.new("UIListLayout")
+			layout.SortOrder=Enum.SortOrder.LayoutOrder
+			layout.Padding=UDim.new(0,2)
+			layout.Parent=pane
+			return pane
+		end
+		local view,settings=scroll(),scroll()
+		settings.Visible=false
+		for i,r in ipairs(rows) do
+			r.label.LayoutOrder=i
+			r.label.Size=UDim2.new(1,-7,0,16)
+			r.label.Parent=view
+		end
+		local function hudButton(parent,caption)
+			local btn=copyBtn:Clone()
+			btn.Text=caption
+			btn.Name=caption
+			btn.Size=UDim2.new(1,-7,0,25)
+			btn.ZIndex=24
+			btn.Parent=parent
+			return btn
+		end
+		local edit=hudButton(hudBody,"Configure")
+		edit.Size=UDim2.new(0,80,0,21)
+		edit.Position=UDim2.new(1,-80,1,-22)
+		fileLbl.Position=UDim2.new(0,0,1,-21)
+		fileLbl.Size=UDim2.new(1,-85,0,19)
+		local toggles={}
+		local function refreshGroups()
+			for _,r in ipairs(rows) do r.label.Visible=enabled(r.group) end
+			for name,btn in pairs(toggles) do
+				btn.Text=(enabled(name) and "[ON]   " or "[OFF]  ")..name
+				btn.TextColor3=enabled(name) and Color3.fromRGB(152,238,197) or Color3.fromRGB(177,182,196)
+			end
+		end
+		for i,name in ipairs(sections) do
+			local btn=hudButton(settings,name)
+			btn.LayoutOrder=i
+			toggles[name]=btn
+			btn.Activated:Connect(function()
+				local value=not enabled(name)
+				if type(cfg.misc.activityGroups)~="table" then cfg.misc.activityGroups={} end
+				cfg.misc.activityGroups[name]=value
+				refreshGroups()
+				motion.lastStats=0
+				if not pcall(saveConfig) then fileLbl.Text="Group not saved" end
+			end)
+		end
+		edit.Activated:Connect(function()
+			settings.Visible=not settings.Visible
+			view.Visible=not settings.Visible
+			edit.Text=settings.Visible and "Done" or "Configure"
+			refreshGroups()
+		end)
+		refreshGroups()
+		local eventGroup={ACTION="Activity",END="Activity",RESULT="Activity",STALL="Movement",MOVE="Movement",PICK="Token decisions",STAR="Star Saw",ABILITY="Star Saw",PASSIVES="Star Saw",SAW_CONFIG="Star Saw",STINGER="Star Saw",SAW_ALERT="Star Saw",SYNC="Star Saw"}
 		local function appendEvent(kind, text)
 			if not rec.active or #rec.lines >= 4000 then return end
+			if eventGroup[kind] and not enabled(eventGroup[kind]) then return end
 			local stamp = os.date("%Y-%m-%d %H:%M:%S")
 			local line = string.format("%s\t+%.3fs\t%s\t%s", stamp, os.clock()-rec.start, kind, text)
 			table.insert(rec.lines, line)
 		end
 
+		logger.sawStatus=function(msg) appendEvent("SYNC",msg) end
+		local function reportObjects()
+			if not tracked then return end
+			for name,label in pairs(lists) do
+				if enabled(name) then
+					local parts={}
+					for _,key in ipairs(sources[name]) do
+						local data=tracked[key]
+						if type(data)=="table" then
+							local count=0
+							for _ in pairs(data) do count+=1 end
+							if count>0 then table.insert(parts,key.." "..count) end
+						elseif data then
+							table.insert(parts,key.." on")
+						end
+					end
+					if name=="Token objects" and tokenSys and tokenSys.map then
+						local cats={}
+						for _,entry in pairs(tokenSys.map) do
+							local cat=entry.cat1 or "other"
+							cats[cat]=(cats[cat] or 0)+1
+						end
+						for k,v in pairs(cats) do table.insert(parts,k.." "..v) end
+					end
+					if tokenSys and tokenSys.readHudBuffs and #sources[name]==0 then tokenSys.readHudBuffs(name,parts) end
+					table.sort(parts)
+					local summary=name.."  |  "..(#parts>0 and table.concat(parts,", ") or "-")
+					if label.Text~=summary or rec.active and motion.lastStats==0 then appendEvent("OBJECTS",summary) end
+					label.Text=summary
+				end
+			end
+		end
 		-- Local observations only. A passive icon is not evidence of activation.
 		local sawProbe = {}
 		local function resetSaw()
@@ -2534,6 +2689,7 @@ do
 		resetSaw()
 		
 		local function sawSignal(name, data)
+			if not enabled("Star Saw") then return end
 			if not (rec.active or logger.hudVisible) or type(data)~="table" then return end
 			local value = type(data.Values)=="table" and data.Values[1] or nil
 			local action=type(data.Action)=="string" and data.Action or "?"
@@ -2731,9 +2887,11 @@ do
 			if #rec.lines > 0 then
 				lines = rec.lines
 			else
-				lines = {actionLbl.Text, motionLbl.Text, metaLbl.Text, tasksLbl.Text}
-				for _,row in ipairs(diagLines) do table.insert(lines,row.Text) end
-				for _, item in ipairs(hudHistory) do table.insert(lines, item.text) end
+				for _,r in ipairs(rows) do
+					if enabled(r.group) and r.group~="Console" then table.insert(lines,r.label.Text) end
+				end
+
+				if enabled("Console") then for _,item in ipairs(hudHistory) do table.insert(lines,item.text) end end
 			end
 			local ok = pcall(function() assert(setclipboard(table.concat(lines, "\n")) ~= false) end)
 			copyBtn.Text = ok and "OK" or "Err"
@@ -2742,6 +2900,7 @@ do
 
 		logger.hudVisible = false
 		logger.toggleHud = function(show)
+			refreshGroups()
 			logger.hudVisible = not not show
 			hudFrame.Visible = logger.hudVisible
 			if logger.hudVisible then renderHudLogs() end
@@ -2807,6 +2966,7 @@ do
 			return "unnamed"
 		end
 		logger.moveSource = function(source)
+			if not enabled("Movement") and not enabled("Token decisions") then return end
 			if not logger.isMonitoring() then return end
 			local co,now=coroutine.running(),os.clock()
 			if co~=trace.co or source~=trace.source or now-trace.moveAt>1 then
@@ -2816,6 +2976,7 @@ do
 			trace.moveAt=now
 		end
 		logger.startPick = function(opts)
+			if not enabled("Token decisions") then return end
 			if not logger.isMonitoring() then return end
 			scans[coroutine.running() or logger]={seen={},scope=opts.ignorefield and "All" or currentFieldName or "none",
 				loot=opts.loot,ignore=opts.ignoreprio,stage="not scanned"}
@@ -2943,12 +3104,24 @@ do
 				end
 				table.sort(names)
 				tasksLbl.Text = "Active  " .. (#names>0 and table.concat(names,", ") or "-")
-				safeSampleSaw(now)
-				appendEvent("SAMPLE", table.concat({action,metrics,meta,readTrace(now),tasksLbl.Text}," | "))
+				local fields={}
+				if enabled("Activity") then table.insert(fields,action) end
+				if enabled("Movement") then table.insert(fields,metrics) end
+				if enabled("Field & bag") then table.insert(fields,meta) end
+				if enabled("Token decisions") then table.insert(fields,readTrace(now)) end
+				if enabled("Tasks") then table.insert(fields,tasksLbl.Text) end
+				if enabled("Star Saw") then
+					safeSampleSaw(now)
+					local v=tokenSys and tokenSys.sawState
+					syncLine.Text=cfg.toys.sawSync and ("Sync  |  "..(v and v.status or "Waiting for farm")) or "Star Saw sync off"
+				end
+				if not pcall(reportObjects) then appendEvent("OBJECTS","read unavailable") end
+				if #fields>0 then appendEvent("SAMPLE",table.concat(fields," | ")) end
+
 				motion.lastStats = now
 			end
 			if hudFrame.Visible then
-				hudTitle.Text = hudCollapsed and hudAction or "Atlas  /  Activity"
+				hudTitle.Text = hudCollapsed and (enabled("Activity") and hudAction or "Atlas") or "Atlas  /  Activity"
 				actionLbl.Text = hudAction
 				motionLbl.Text, metaLbl.Text = metrics, meta
 				statusDot.BackgroundColor3 = rec.active and Color3.fromRGB(255,104,104) or motion.idle>=1 and Color3.fromRGB(235,191,108) or Color3.fromRGB(131,213,167)
@@ -8419,6 +8592,8 @@ do
 			local original
 			original = hookfunction(handler, newcclosure(function(abilities, ...)
 				if state and type(abilities) == "table" then
+					local saw=abilities["Star Saw"] or abilities.StarSaw
+					if type(saw)=="table" and saw.Action=="Use" and tokenSys.sawUsed then tokenSys.sawUsed(os.clock()) end
 					if logger and logger.observeStars then pcall(logger.observeStars,abilities) end
 					local scorching = abilities["Scorching Star"]
 
@@ -8443,6 +8618,99 @@ do
 		end
 	end
 
+	-- Star Saw sync: only the normal Toys material loop may issue a request.
+	tokenSys.sawAuras = {}
+	function tokenSys.sawUsed(now)
+		local v=tokenSys.sawState
+		if v then
+			v.untilTime=now+30
+			v.pending=nil
+			v.lastCount=0
+			if v.cycle then v.done=true end
+		end
+	end
+	function tokenSys.syncSaw(m)
+		local c=cfg.toys
+		local now=os.clock()
+		local v=tokenSys.sawState
+		if not v then
+			v={untilTime=0,last=-100}
+			tokenSys.sawState=v
+		end
+		local function status(msg)
+			if msg~=v.status then
+				v.status=msg
+				if logger.sawStatus then logger.sawStatus(msg) end
+			end
+		end
+		if not (c.materials and m and m[1] and m[7] and (m[4] or m[5] or m[6])) then
+			status("Select Stinger + Until + aura")
+			return
+		end
+		local aura=m[5] and buffs["Scorching Star Aura"] and "Scorching" or m[4] and buffs["Pop Star Aura"] and "Pop" or m[6] and buffs["Gummy Star Aura"] and "Gummy" or nil
+		local start=aura and tokenSys.sawAuras[aura] or nil
+		if v.cycle~=start or v.aura~=aura then
+			v.cycle,v.aura,v.done=start,aura,false
+		end
+		local count
+		if state.passivesgrid then
+			for _,tile in ipairs(state.passivesgrid:GetChildren()) do
+				local box=tile:FindFirstChild("BG")
+				local icon=box and box:FindFirstChild("Icon")
+				if icon and (string.match(icon.Image,"[?&]id=(%d+)") or string.match(icon.Image,"(%d+)"))=="5101566678" then
+					local label=box:FindFirstChild("Text")
+					count=label and tonumber(label.Text)
+					break
+				end
+			end
+		end
+		if count~=0 and count~=1 and count~=2 then status("Waiting for Saw counter") return end
+		if v.lastCount==2 and count==0 then tokenSys.sawUsed(now) end
+		v.lastCount=count
+		if v.pending~=nil then
+			if count==v.pending then
+				status(now-v.last>=5 and "No confirmation - paused" or "Awaiting counter")
+				return
+			end
+			v.pending=nil
+		end
+		if now<v.untilTime and not (c.sawRepeat and aura and start and v.done and count<2 and v.untilTime<start+45) then status("Saw active (estimated)") return end
+		if aura and (not start or now-start>=45) then status("Waiting for next aura") return end
+		if aura and v.done and not c.sawRepeat then status("Done this aura") return end
+		if not aura and (not c.sawPrep or count==2) then status("Waiting for aura") return end
+		local delay=math.clamp(tonumber(c.sawDelay) or 0,0,45)
+		if count==2 and (not start or now<start+delay) then status("Ready - waiting for delay") return end
+		if now-v.last<10 or (cache.Materials.Stinger and os.time()-cache.Materials.Stinger<=10) then
+			status("Stinger cooldown") return
+		end
+		v.last,v.pending=now,count
+		if not inventory:Use("Stinger",true) then
+			v.pending=nil
+			status("Stinger unavailable")
+			return
+		end
+		cache.Materials.Stinger=os.time()
+		status(count==2 and "Activation requested" or "Building Saw progress")
+		logger.log("Using material:","Stinger")
+		saveConfig(true)
+	end
+	function tokenSys.readHudBuffs(name,parts)
+		if not buffs then return end
+		local src=({Buffs=buffs.Graph,Materials=buffs.Materials,Nectar=buffs.Nectar,["Field boosts"]=buffs.Fields})[name]
+		for k,item in pairs(src or {}) do
+			if item then
+				local value=""
+				if name=="Buffs" and typeof(item)=="Instance" and item:IsA("TextLabel") then
+					value=item.Text
+				elseif name=="Nectar" and typeof(item)=="Instance" and item:IsA("GuiObject") then
+					value=math.round(item.Size.Y.Scale*100).."%"
+				elseif name=="Field boosts" and type(item)=="table" and item.Text then
+					value=item.Text.Text
+				end
+				table.insert(parts,tostring(k)..(value~="" and " "..value or ""))
+			end
+		end
+	end
 	-- X-Flame only lines up once enough Scorching Star tokens are stacked (0 = always line up)
 	function tokenSys.scorchingReady()
 		local minimum = cfg.autofarm.xflametokens or 0
@@ -41834,12 +42102,15 @@ do
 						buffs.Bear = true
 						buffs.Graph.bear = child.BG.Text
 					elseif iconId == "5101328809" then
+						tokenSys.sawAuras.Pop=os.clock()
 						buffs["Pop Star Aura"] = true
 						buffs.Graph.popstar = child.BG.Text
 					elseif iconId == "5101329167" then
+						tokenSys.sawAuras.Scorching=os.clock()
 						buffs["Scorching Star Aura"] = child.BG.Text
 						buffs.Graph.scorchingstar = child.BG.Text
 					elseif iconId == "5101329457" then
+						tokenSys.sawAuras.Gummy=os.clock()
 						buffs["Gummy Star Aura"] = true
 						buffs.Graph.gummystar = child.BG.Text
 					elseif iconId == "1472256444" then
@@ -41914,12 +42185,15 @@ do
 						buffs.Bear = nil
 						buffs.Graph.bear = nil
 					elseif iconId == "5101328809" then
+						tokenSys.sawAuras.Pop=nil
 						buffs["Pop Star Aura"] = nil
 						buffs.Graph.popstar = nil
 					elseif iconId == "5101329167" then
+						tokenSys.sawAuras.Scorching=nil
 						buffs["Scorching Star Aura"] = nil
 						buffs.Graph.scorchingstar = nil
 					elseif iconId == "5101329457" then
+						tokenSys.sawAuras.Gummy=nil
 						buffs["Gummy Star Aura"] = nil
 						buffs.Graph.gummystar = nil
 					elseif iconId == "1472256444" then
@@ -54578,6 +54852,10 @@ logger.moveSource("Path")
 				if not useOptions.RBC then
 					local materials2 = cfg.toys.materials2 and cfg.toys.materials2[materialName]
 
+					if materialName=="Stinger" and cfg.toys.sawSync and not useOptions.Skip then
+						tokenSys.syncSaw(materials2)
+						continue
+					end
 					if not (materialName ~= "Stinger" or not useOptions.Starsaw and (not cfg.toys.materials or not materials2 or not materials2[1] or not materials2[7] or not buffs["Pop Star Aura"] and not buffs["Scorching Star Aura"] and not buffs["Gummy Star Aura"])) then
 						local ok = not cache.Materials[materialName]
 
@@ -68766,6 +69044,12 @@ which bees and get all 3 targets if
 					"Super Smoothie",
 				}, 135, "Materials")
 
+				Materials.AddSwitch("Synchronize Star Saw",function(on)
+					if tokenSys.sawState then tokenSys.sawState.status=nil end
+				end,"toys","sawSync",{Tooltip="Replaces timed Stinger use in Toys. Select Stinger, Use Until Star Saw and a star in Configure Materials."})
+				Materials.AddSlider("Star Saw Activation Delay (secs)",nil,0,45,"toys","sawDelay")
+				Materials.AddSwitch("Pre-stack Star Saw",nil,"toys","sawPrep",{Tooltip="Spends Stingers while farming before the selected aura, up to 2/3. Cooldown can delay activation."})
+				Materials.AddSwitch("Reactivate Star Saw",nil,"toys","sawRepeat",{Tooltip="May spend two Stingers during Saw to prepare a second use. Waits 30s before activating again."})
 				controls["Auto Sticker Stacker"] = Stickers.AddSwitch("Auto Sticker Stacker", nil, "toys", "stickerstacker")
 				Stickers.AddDropdown("Stack Method", { "Tickets", "Stickers" }, nil, nil, "toys", "stackmethod")
 				local stackDropdown = nil
