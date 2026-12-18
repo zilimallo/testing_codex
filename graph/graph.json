@@ -1,0 +1,141 @@
+{
+  "version": 1,
+  "colors": {
+    "bg": "#111113",
+    "card": "#201e21",
+    "inner": "#2b292c",
+    "plot": "#19181b",
+    "grid": "#36343c",
+    "white": "#f9f8fa",
+    "ink": "#e2e1e4",
+    "muted": "#aba9b4",
+    "green": "#abfc7b",
+    "slate": "#8b9daf",
+    "gold": "#ffcc40",
+    "blue": "#59b6ff",
+    "red": "#ff6258",
+    "pink": "#f687ba",
+    "purple": "#b3a1ff",
+    "aqua": "#68e0dc",
+    "orange": "#ff9a39",
+    "teal": "#52db92",
+    "dim": "#49464c",
+    "black": "#10151b"
+  },
+  "panels": {
+    "rate": {
+      "title": "HONEY / SEC",
+      "radius": 10
+    },
+    "bag": {
+      "title": "BACKPACK",
+      "radius": 10
+    },
+    "hour": {
+      "title": "LAST HOUR",
+      "radius": 8
+    },
+    "session": {
+      "title": "SESSION",
+      "radius": 8
+    },
+    "buffs": {
+      "title": "BUFFS",
+      "radius": 8
+    },
+    "planters": {
+      "title": "PLANTERS",
+      "radius": 8
+    },
+    "stats": {
+      "title": "SESSION STATS",
+      "radius": 8
+    },
+    "uptime": {
+      "title": "BUFF UPTIME",
+      "radius": 10
+    }
+  },
+  "buffs": [
+    {
+      "label": "Boosts",
+      "color": "red",
+      "key": "redboost"
+    },
+    {
+      "label": "Haste",
+      "color": "ink",
+      "key": "haste"
+    },
+    {
+      "label": "Focus",
+      "color": "teal",
+      "key": "focus"
+    },
+    {
+      "label": "Inspire",
+      "color": "white",
+      "key": "inspire"
+    },
+    {
+      "label": "Balloon",
+      "color": "blue",
+      "key": "balloonaura"
+    },
+    {
+      "label": "Honey",
+      "color": "gold",
+      "key": "honeymark"
+    },
+    {
+      "label": "Bomb",
+      "color": "orange",
+      "key": "bombcombo"
+    },
+    {
+      "label": "Pollen",
+      "color": "gold",
+      "key": "pollenmark"
+    },
+    {
+      "label": "Festive",
+      "color": "green",
+      "key": "festivemark"
+    },
+    {
+      "label": "Precise",
+      "color": "pink",
+      "key": "precisemark"
+    },
+    {
+      "label": "Scorch",
+      "color": "red",
+      "key": "scorchingstar"
+    },
+    {
+      "label": "Melody",
+      "color": "ink",
+      "key": "melody"
+    },
+    {
+      "label": "Bear",
+      "color": "orange",
+      "key": "bear"
+    },
+    {
+      "label": "Love",
+      "color": "pink",
+      "key": "babylove"
+    },
+    {
+      "label": "Beans",
+      "color": "aqua",
+      "key": "jbshare"
+    },
+    {
+      "label": "Guiding",
+      "color": "purple",
+      "key": "guiding"
+    }
+  ]
+}
