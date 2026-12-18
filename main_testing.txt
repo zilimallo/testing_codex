@@ -54592,7 +54592,7 @@ logger.moveSource("Path")
 							for _, child in ipairs(state.passivesgrid:GetChildren()) do
 								local BG = child:FindFirstChild("BG")
 								local Icon = BG and BG:FindFirstChild("Icon")
-								if not (not Icon or Icon.Image ~= "http://www.roblox.com/asset/?id=5101566678") then
+								if Icon and (string.match(Icon.Image, "[?&]id=(%d+)") or string.match(Icon.Image, "(%d+)")) == "5101566678" then
 									hasStarsawIcon = true
 									break
 								end
