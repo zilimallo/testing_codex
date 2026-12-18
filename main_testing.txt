@@ -4685,7 +4685,7 @@ do
 					rowHeight = 150
 				end
 			else
-				rowHeight = 175
+				rowHeight = 275
 			end
 
 			local itemInfo = entryInfo and entryInfo[itemName]
@@ -5284,6 +5284,58 @@ do
 						ImageButton2.MouseButton1Click:Connect(function()
 							ui.Notify("Auto Star Saw", "This is only when 2nd SSA ability is active")
 						end)
+					-- Star Saw options share the existing Toys config.
+					local function sawOption(key,caption,y,help)
+						local toggle=uiParts.switch:Clone().Switch
+						toggle.Name=key
+						toggle.Title.Text=caption
+						toggle.Position=UDim2.new(0,0,0,y)
+						toggle.Text=cfg.toys[key] and utf8.char(10003) or ""
+						toggle.Parent=clone2
+						toggle.MouseButton1Click:Connect(function()
+							cfg.toys[key]=not cfg.toys[key]
+							toggle.Text=cfg.toys[key] and utf8.char(10003) or ""
+							if key=="sawSync" and tokenSys and tokenSys.sawState then tokenSys.sawState.status=nil end
+							saveConfig()
+						end)
+						local info=ImageButton2:Clone()
+						info.Position=UDim2.new(1,-22,0,y)
+						info.Parent=clone2
+						info.Activated:Connect(function() ui.Notify(caption,help) end)
+					end
+					sawOption("sawSync","Synchronize Star Saw",175,"Enable Stinger, Use Until Star Saw and a star above. Delay targets the time Star Saw activates after that star appears. At 0s it triggers as soon as ready.")
+					local delaySlider=uiParts.slider:Clone()
+					delaySlider.Name="sawDelay"
+					delaySlider.Position=UDim2.new(0,0,0,200)
+					delaySlider.Size=UDim2.new(1,0,0,20)
+					delaySlider.Title.Text="   Activation Delay (secs)"
+					delaySlider.Title.TextXAlignment=Enum.TextXAlignment.Left
+					delaySlider.Title.Position=UDim2.new(0,0,0.5,-10)
+					delaySlider.Parent=clone2
+					local function drawDelay(n)
+						delaySlider.Value.Text=tostring(n)
+						delaySlider.Indicator.Size=UDim2.new(n/45,0,0,20)
+					end
+					local function changeDelay(input)
+						local width=delaySlider.AbsoluteSize.X
+						if not delaySlider.Parent or width<=0 then return end
+						local n=math.round(math.clamp((input.Position.X-delaySlider.AbsolutePosition.X)/width,0,1)*45)
+						if n~=cfg.toys.sawDelay then
+							cfg.toys.sawDelay=n
+							drawDelay(n)
+							saveConfig()
+						end
+					end
+					drawDelay(math.clamp(tonumber(cfg.toys.sawDelay) or 0,0,45))
+					delaySlider.Button.InputBegan:Connect(function(input)
+						if input.UserInputType==Enum.UserInputType.MouseButton1 or input.UserInputType==Enum.UserInputType.Touch then
+							dragState=dragState or {}
+							dragState[changeDelay]="slider"
+							changeDelay(input)
+						end
+					end)
+					sawOption("sawPrep","Pre-stack Star Saw",225,"Uses Stingers before the selected star appears to reach 2/3. Cooldown may delay activation.")
+					sawOption("sawRepeat","Reactivate Star Saw",250,"May use two more Stingers during Star Saw. Waits 30 seconds before trying to activate again within the same aura.")
 					end
 
 					local usePopStar = false
@@ -5901,51 +5953,50 @@ do
 
 		local flatText, newlineCount = string.gsub(text2, "\n", " ")
 		logger.log(text .. ":", flatText)
-		local ImageLabel5 = Instance.new("ImageLabel")
-		ImageLabel5.Name = "Tooltip"
-		ImageLabel5.BackgroundTransparency = 1
-		ImageLabel5.Image = "rbxassetid://11942813307"
-		ImageLabel5.ImageColor3 = Color3.fromRGB(1, 1, 1)
-		ImageLabel5.ImageTransparency = 0.3
-		ImageLabel5.ScaleType = Enum.ScaleType.Slice
-		ImageLabel5.SliceCenter = Rect.new(512, 512, 512, 512)
-		ImageLabel5.AnchorPoint = Vector2.new(1, 1)
-		ImageLabel5.Position = UDim2.new(1, -8, 1, -8)
-		local uDim2New = UDim2.new
-		local v71 = 0
-		local tooltipWidth = newlineCount == 2 and 270 or 250
-		local v73 = 0
-		ImageLabel5.Size = uDim2New(v71, tooltipWidth, v73, newlineCount == 2 and 80 or 60)
-		ImageLabel5.Parent = ScreenGui
-		local UIPadding3 = Instance.new("UIPadding")
-		UIPadding3.PaddingLeft = UDim.new(0, 7)
-		UIPadding3.Parent = ImageLabel5
-		local TextLabel3 = Instance.new("TextLabel")
-		TextLabel3.Name = "Title"
-		TextLabel3.BackgroundTransparency = 1
-		TextLabel3.Font = Enum.Font.GothamBold
-		TextLabel3.Text = text
-		TextLabel3.TextColor3 = Color3.new(1, 1, 1)
-		TextLabel3.TextSize = 14
-		TextLabel3.TextXAlignment = Enum.TextXAlignment.Left
-		TextLabel3.Position = UDim2.new(v73, 10, 0, newlineCount > 0 and 7.5 or 10)
-		TextLabel3.Size = UDim2.new(0, 230, 0, 20)
-		TextLabel3.Parent = ImageLabel5
-		local TextLabel4 = Instance.new("TextLabel")
-		TextLabel4.Name = "Description"
-		TextLabel4.BackgroundTransparency = 1
-		TextLabel4.Font = Enum.Font.GothamSemibold
-		TextLabel4.Text = text2
-		TextLabel4.TextColor3 = Color3.new(1, 1, 1)
-		TextLabel4.TextSize = 13
-		TextLabel4.TextXAlignment = Enum.TextXAlignment.Left
-		TextLabel4.Position = UDim2.new(0, 10, 0, newlineCount == 2 and 37.5 or newlineCount == 1 and 27.5 or 30)
-		TextLabel4.Size = UDim2.new(0, 230, 0, 20)
-		TextLabel4.Parent = ImageLabel5
-
-		threads:Add("Tooltip", function()
-			task.wait(4)
-			ImageLabel5:Destroy()
+		local tip=Instance.new("Frame")
+		tip.Name="Tooltip"
+		tip.BackgroundColor3=Color3.fromRGB(27,27,29)
+		tip.BackgroundTransparency=0
+		tip.BorderSizePixel=0
+		tip.AnchorPoint=Vector2.new(1,1)
+		tip.Position=UDim2.new(1,-8,1,-8)
+		tip.Size=UDim2.new(0,math.min(300,math.max(140,ScreenGui.AbsoluteSize.X-16)),0,0)
+		tip.AutomaticSize=Enum.AutomaticSize.Y
+		tip.ZIndex=100
+		local corner=Instance.new("UICorner")
+		corner.CornerRadius=UDim.new(0,7)
+		corner.Parent=tip
+		local padding=Instance.new("UIPadding")
+		padding.PaddingLeft=UDim.new(0,12)
+		padding.PaddingRight=UDim.new(0,12)
+		padding.PaddingTop=UDim.new(0,10)
+		padding.PaddingBottom=UDim.new(0,10)
+		padding.Parent=tip
+		local layout=Instance.new("UIListLayout")
+		layout.SortOrder=Enum.SortOrder.LayoutOrder
+		layout.Padding=UDim.new(0,5)
+		layout.Parent=tip
+		for i,content in ipairs({text,text2}) do
+			local line=Instance.new("TextLabel")
+			line.Name=i==1 and "Title" or "Description"
+			line.LayoutOrder=i
+			line.Size=UDim2.new(1,0,0,0)
+			line.AutomaticSize=Enum.AutomaticSize.Y
+			line.TextWrapped=true
+			line.TextXAlignment=Enum.TextXAlignment.Left
+			line.TextYAlignment=Enum.TextYAlignment.Top
+			line.Font=i==1 and Enum.Font.GothamBold or Enum.Font.GothamSemibold
+			line.TextSize=i==1 and 14 or 13
+			line.TextColor3=i==1 and Color3.new(1,1,1) or Color3.fromRGB(211,218,229)
+			line.BackgroundTransparency=1
+			line.Text=content
+			line.ZIndex=101
+			line.Parent=tip
+		end
+		tip.Parent=ScreenGui
+		threads:Add("Tooltip",function()
+			task.wait(math.clamp(#text2/18,4,10))
+			tip:Destroy()
 		end)
 	end
 
@@ -69044,12 +69095,6 @@ which bees and get all 3 targets if
 					"Super Smoothie",
 				}, 135, "Materials")
 
-				Materials.AddSwitch("Synchronize Star Saw",function(on)
-					if tokenSys.sawState then tokenSys.sawState.status=nil end
-				end,"toys","sawSync",{Tooltip="Replaces timed Stinger use in Toys. Select Stinger, Use Until Star Saw and a star in Configure Materials."})
-				Materials.AddSlider("Star Saw Activation Delay (secs)",nil,0,45,"toys","sawDelay")
-				Materials.AddSwitch("Pre-stack Star Saw",nil,"toys","sawPrep",{Tooltip="Spends Stingers while farming before the selected aura, up to 2/3. Cooldown can delay activation."})
-				Materials.AddSwitch("Reactivate Star Saw",nil,"toys","sawRepeat",{Tooltip="May spend two Stingers during Saw to prepare a second use. Waits 30s before activating again."})
 				controls["Auto Sticker Stacker"] = Stickers.AddSwitch("Auto Sticker Stacker", nil, "toys", "stickerstacker")
 				Stickers.AddDropdown("Stack Method", { "Tickets", "Stickers" }, nil, nil, "toys", "stackmethod")
 				local stackDropdown = nil
