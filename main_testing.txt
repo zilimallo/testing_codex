@@ -2314,7 +2314,7 @@ do
 		end
 
 		local HUD_W = math.clamp(ScreenGui.AbsoluteSize.X - 24, 300, 364)
-		local HUD_H = 222
+		local HUD_H = 254
 		local HUD_COLLAPSED_H = 26
 		local hudCollapsed = false
 		local hudHistory = {}
@@ -2449,18 +2449,22 @@ do
 		local metaLbl = makeHudLine(38, 15, Enum.Font.Gotham, 11, Color3.fromRGB(164, 174, 188), "Field: - | Move: - | Bag: 0% | XYZ: -")
 		local tasksLbl = makeHudLine(55, 15, Enum.Font.Gotham, 11, Color3.fromRGB(152, 184, 166), "Active: Idle")
 
+		local diagLines = {}
+		for i=1,4 do
+			diagLines[i] = makeHudLine(72+(i-1)*16,15,Enum.Font.Gotham,11,Color3.fromRGB(169,202,223),"")
+		end
 		local divider = Instance.new("Frame")
 		divider.BackgroundColor3 = Color3.fromRGB(60, 69, 82)
 		divider.BackgroundTransparency = 0.45
 		divider.BorderSizePixel = 0
-		divider.Position = UDim2.new(0, 0, 0, 74)
+		divider.Position = UDim2.new(0, 0, 0, 138)
 		divider.Size = UDim2.new(1, 0, 0, 1)
 		divider.ZIndex = 22
 		divider.Parent = hudBody
 
 		local logSlots = {}
-		for i = 1, 5 do
-			logSlots[i] = makeHudLine(80 + (i - 1) * 16, 15, Enum.Font.Gotham, 11, Color3.fromRGB(204, 211, 220), "")
+		for i = 1, 3 do
+			logSlots[i] = makeHudLine(144 + (i - 1) * 16, 15, Enum.Font.Gotham, 11, Color3.fromRGB(204, 211, 220), "")
 		end
 
 		local function levelColor(lvl)
@@ -2474,8 +2478,8 @@ do
 
 		local function renderHudLogs()
 			local total = #hudHistory
-			local startIdx = math.max(1, total - 4)
-			for slot = 1, 5 do
+			local startIdx = math.max(1, total - 2)
+			for slot = 1, 3 do
 				local entry = hudHistory[startIdx + slot - 1]
 				if entry then
 					logSlots[slot].Text = entry.text
@@ -2507,7 +2511,7 @@ do
 		recBtn.Text = "Record"
 		recBtn.Parent = hudBar
 		local motionLbl = makeHudLine(19, 16, Enum.Font.GothamMedium, 11, Color3.fromRGB(180,216,202), "")
-		local fileLbl = makeHudLine(167, 17, Enum.Font.Gotham, 11, Color3.fromRGB(192,198,208), "Record starts a local log. Stop saves it.")
+		local fileLbl = makeHudLine(199, 17, Enum.Font.Gotham, 11, Color3.fromRGB(192,198,208), "Record starts a local log. Stop saves it.")
 		local rec = { active=false, lines={}, part=1, busy=false }
 		local motion = { fps=0, frames=0, stalls=0, speed=0, idle=0, last=0, lastStats=0 }
 		local activity = { label="", expires=0, modeUntil=0, started=0 }
@@ -2583,6 +2587,7 @@ do
 				lines = rec.lines
 			else
 				lines = {actionLbl.Text, motionLbl.Text, metaLbl.Text, tasksLbl.Text}
+				for _,row in ipairs(diagLines) do table.insert(lines,row.Text) end
 				for _, item in ipairs(hudHistory) do table.insert(lines, item.text) end
 			end
 			local ok = pcall(function() assert(setclipboard(table.concat(lines, "\n")) ~= false) end)
@@ -2647,6 +2652,102 @@ do
 			logger.observe(kind .. phase, 0.45, target)
 			if charge then activity.started = charge end
 		end
+		-- Decision telemetry. Never rescan game objects or invoke filters for display.
+		local scans = setmetatable({}, {__mode="k"})
+		local trace = { changes={}, serial=0, moveAt=-100, at=-100 }
+		local function owner(co)
+			for name,thread in pairs(threads.list) do
+				if thread==co and type(name)=="string" then return name end
+			end
+			return "unnamed"
+		end
+		logger.moveSource = function(source)
+			if not logger.isMonitoring() then return end
+			local co,now=coroutine.running(),os.clock()
+			if co~=trace.co or source~=trace.source or now-trace.moveAt>1 then
+				trace.co,trace.source,trace.owner=co,source,owner(co)
+				appendEvent("MOVE",trace.owner.." / "..source)
+			end
+			trace.moveAt=now
+		end
+		logger.startPick = function(opts)
+			if not logger.isMonitoring() then return end
+			scans[coroutine.running() or logger]={seen={},scope=opts.ignorefield and "All" or currentFieldName or "none",
+				loot=opts.loot,ignore=opts.ignoreprio,stage="not scanned"}
+		end
+		logger.pickScan = function()
+			return scans[coroutine.running() or logger]
+		end
+		local function switches(now)
+			local list=trace.changes
+			while list[1] and now-list[1]>=1 do table.remove(list,1) end
+			return #list
+		end
+		logger.finishPick = function(kind,obj)
+			local co=coroutine.running() or logger
+			local scan=scans[co]
+			if not scan then return end
+			scans[co]=nil
+			local now=os.clock()
+			local ok,fail,reasons=0,0,{}
+			local passedPriority,rejectedPriority=0,0
+			for item,why in pairs(scan.seen) do
+				local info=tokenSys.map[item.ID]
+				if info and (info.cat1=="priotoken" or info.cat1=="priotokenloot") then
+					if why==true then passedPriority+=1 else rejectedPriority+=1 end
+				end
+				if why==true then ok+=1 else
+					fail+=1
+					reasons[why]=(reasons[why] or 0)+1
+				end
+			end
+			local parts={}
+			for k,v in pairs(reasons) do table.insert(parts,k.." "..v) end
+			table.sort(parts)
+			local detail=#parts>0 and table.concat(parts,", ") or "-"
+			local tag=kind or "none"
+			local key=obj
+			if kind=="Token" and obj then
+				local info=tokenSys.map[obj.ID]
+				tag=tostring(obj.Buff or (info and info.cat1) or "Token")
+			end
+			local changed=key~=trace.key or kind~=trace.kind
+			if changed and key then
+				if trace.key then table.insert(trace.changes,now) end
+				trace.serial+=1
+			end
+			trace.key,trace.kind,trace.at=key,kind,now
+			trace.scope,trace.detail=scan.scope,detail
+			trace.summary=string.format("%s  |  Pass %d  Reject %d",scan.stage,ok,fail)
+			local flags=(scan.loot and " loot" or "")..(scan.ignore and " ignoreprio" or "")
+			local rate=switches(now)
+			if rec.active and (changed or not trace.logged or now-trace.logged>=0.6) then
+				trace.logged=now
+				local pos=kind=="Token" and obj and obj.Position
+				local point=pos and string.format(" XZ %.1f,%.1f",pos.X,pos.Z) or ""
+				if pos and scan.root then point ..= string.format(" %.1f st",math.sqrt((pos.X-scan.root.X)^2+(pos.Z-scan.root.Z)^2)) end
+				appendEvent("PICK",string.format("#%d %s%s | %s%s | %s | %s | changes/s %d",trace.serial,tag,point,scan.scope,flags,trace.summary.." | priority pass "..passedPriority.." reject "..rejectedPriority,detail,rate))
+			end
+		end
+		local function readTrace(now)
+			local fresh=now-trace.at<=1.5
+			local field=fresh and trace.scope or currentFieldName or "none"
+			local count,prio=0,0
+			if tokenSys and tokenSys.map then
+				for _,info in pairs(tokenSys.map) do
+					if (field=="All" or info.field==field) and info.End>now then
+						count+=1
+						if info.cat1=="priotoken" or info.cat1=="priotokenloot" or info.cat2=="priotokenloot" then prio+=1 end
+					end
+				end
+			end
+			local move=now-trace.moveAt<1 and (trace.owner.." / "..trace.source) or "-"
+			diagLines[1].Text=string.format("%s  |  Tokens %d  Priority %d",field,count,prio)
+			diagLines[2].Text=fresh and trace.summary or "No recent selection"
+			diagLines[3].Text="Rejected  "..(fresh and trace.detail or "-")
+			diagLines[4].Text=string.format("Changes %d/s  |  Last move  %s",switches(now),move)
+			return table.concat({diagLines[1].Text,diagLines[2].Text,diagLines[3].Text,diagLines[4].Text}," | ")
+		end
 		local function sample(now)
 			local char = localPlayer.Character
 			local root = char and char:FindFirstChild("HumanoidRootPart")
@@ -2697,7 +2798,7 @@ do
 				end
 				table.sort(names)
 				tasksLbl.Text = "Active  " .. (#names>0 and table.concat(names,", ") or "-")
-				appendEvent("SAMPLE", table.concat({action,metrics,meta,tasksLbl.Text}," | "))
+				appendEvent("SAMPLE", table.concat({action,metrics,meta,readTrace(now),tasksLbl.Text}," | "))
 				motion.lastStats = now
 			end
 			if hudFrame.Visible then
@@ -2730,6 +2831,8 @@ do
 					local ok = pcall(sample, os.clock())
 					if not ok then actionLbl.Text = "Waiting for data" hudTitle.Text = "Waiting for data" end
 				else
+					trace.key,trace.kind,trace.co,trace.at,trace.moveAt=nil,nil,nil,-100,-100
+					table.clear(trace.changes)
 					motion.prev, motion.root, motion.frames, fpsStart = nil,nil,0,os.clock()
 				end
 				task.wait(0.2)
@@ -7966,15 +8069,22 @@ do
 		end
 
 		local pickTime = os.clock()
+		local scan=logger.pickScan()
+		if scan then scan.stage="links" scan.root=root end
+		local function mark(entry,result)
+			if scan and scan.seen[entry]~=true then scan.seen[entry]=result end
+		end
 		local function usable(entry, applyRange)
-			if entry.retryAfter and pickTime < entry.retryAfter then return false end
+			if entry.retryAfter and pickTime < entry.retryAfter then if scan then mark(entry,"retry") end return false end
 			local pos = entry.Position
 
 			if entry.Icon and string.find(entry.Icon, "5877939956", 1, true) and not tokenSys.smileyReady(entry.Start, pos, entry) then
+				if scan then mark(entry,"smiley") end
 				return false
 			end
 
 			if checkHeight and math.abs(pos.Y - root.Y) >= 6 then
+				if scan then mark(entry,"height") end
 				return false
 			end
 
@@ -7982,11 +8092,13 @@ do
 				local dx, dz = pos.X - origin.X, pos.Z - origin.Z
 
 				if range * range < dx * dx + dz * dz then
+					if scan then mark(entry,"range") end
 					return false
 				end
 			end
 
 			if avoid and isPathClear(pos, avoid) then
+				if scan then mark(entry,"avoid") end
 				return false
 			end
 
@@ -8002,6 +8114,7 @@ do
 		for _, fieldTable in ipairs(fields) do
 			for _, entry in pairs(fieldTable.tokenlink) do
 				if usable(entry, xflame) then
+					if scan then mark(entry,true) end
 					local d = flatDistanceSq(entry.Position, root)
 
 					if not bestEntry or d < bestDist then
@@ -8017,12 +8130,14 @@ do
 
 		-- 2) priority tokens: buffs about to run out, then sprout/rainbow, then autofarm tokens
 		if not ignorePrio then
+			if scan then scan.stage="priority" end
 			local bestRatio
 
 			for _, fieldTable in ipairs(fields) do
 				if not loot then
 					for _, entry in pairs(fieldTable.bufftoken) do
 						if usable(entry, xflame) then
+							if scan then mark(entry,"distance") end
 							local d = flatDistanceSq(entry.Position, root)
 
 							if not bestEntry or d < bestDist then
@@ -8030,6 +8145,7 @@ do
 								local timeLeft = buffTile and buffTile.TimerDur - (os.time() - buffTile.TimerStart) or 0
 								local ratio = buffTile and timeLeft / buffTile.TimerDur or 0
 
+								if scan then mark(entry,timeLeft<=4 and true or "buff timer") end
 								if timeLeft <= 4 and (not bestEntry or ratio < bestRatio) then
 									bestEntry, bestDist, bestRatio = entry, d, ratio
 								end
@@ -8040,6 +8156,7 @@ do
 
 				for _, entry in pairs(fieldTable.priotokenloot) do
 					if usable(entry, xflame) then
+						if scan then mark(entry,true) end
 						local d = flatDistanceSq(entry.Position, root)
 
 						if not bestEntry or d < bestDist then
@@ -8051,6 +8168,7 @@ do
 				if not loot then
 					for _, entry in pairs(fieldTable.priotoken) do
 						if usable(entry, xflame) then
+							if scan then mark(entry,true) end
 							local d = flatDistanceSq(entry.Position, root)
 
 							if not bestEntry or d < bestDist then
@@ -8067,11 +8185,17 @@ do
 		end
 
 		-- 3) nearest regular token
+		if scan then scan.stage="regular" end
 		local fallbackEntry, fallbackDist
 		local includeTreats = opts.loot2 or not (loot or autofarm.ignorehoneytokens)
 
 		local function consider(entry, checkOverlap)
-			if usable(entry, true) and (not checkOverlap or noOverlap(entry)) then
+			if usable(entry, true) then
+				if checkOverlap and not noOverlap(entry) then
+					if scan then mark(entry,"overlap") end
+					return
+				end
+				if scan then mark(entry,true) end
 				local d = flatDistanceSq(entry.Position, root)
 
 				if not fallbackEntry or d < fallbackDist then
@@ -8222,6 +8346,7 @@ do
 				return false, "token-stalled"
 			end
 			humanoid:Move(Vector3.new(dx, 0, dz).Unit, false)
+			logger.moveSource("Token")
 			RunService.PreRender:Wait()
 		end
 	end
@@ -51946,6 +52071,7 @@ Content-Disposition: form-data; name="file[0]"; filename="image.png"
 				if now - progress >= 0.6 then reason = "stalled" break end
 				if not goal or (now - sent >= 0.3 and (now - progress >= 0.3 or (pos.X-goal.X)^2 + (pos.Z-goal.Z)^2 > 1)) then
 					getHumanoid():MoveTo(pos)
+					logger.moveSource("Mark")
 					goal, sent = pos, now
 				end
 				logger.observe(label,0.5,goal)
@@ -51965,6 +52091,7 @@ Content-Disposition: form-data; name="file[0]"; filename="image.png"
 			if not useTween then
 				if (reachDistance or 5) < distanceTo(object.Position, true) then
 					getHumanoid():MoveTo(object.Position)
+				logger.moveSource("Object")
 				end
 			end
 
@@ -52003,6 +52130,7 @@ Content-Disposition: form-data; name="file[0]"; filename="image.png"
 
 				if not useTween and not (not keepMoving or not (not cloudMode or not not (distanceTo(object.Position, true) > 6))) then
 					getHumanoid():MoveTo(object.Position)
+				logger.moveSource("Object")
 				end
 			end
 
@@ -52030,6 +52158,7 @@ Content-Disposition: form-data; name="file[0]"; filename="image.png"
 						break
 					end
 					getHumanoid():MoveTo(part.Position)
+				logger.moveSource("Part")
 				end
 			end
 
@@ -52253,6 +52382,7 @@ Content-Disposition: form-data; name="file[0]"; filename="image.png"
 					break
 				end
 				getHumanoid():MoveTo(waypoint.Position)
+logger.moveSource("Path")
 
 				while distanceTo(waypoint.Position, true) > 6 do
 					if not RunService.Heartbeat:Wait() then
@@ -52296,6 +52426,7 @@ Content-Disposition: form-data; name="file[0]"; filename="image.png"
 
 					if distanceTo(v132.v.Position, true) > 6 then
 						getHumanoid():MoveTo(v132.v.Position)
+					logger.moveSource("Precise")
 					end
 
 					while not (not v132.v.Parent or not (not not (distanceTo(v132.v.Position, true) > 6) and os.clock() - now2 < 4)) do
@@ -52367,6 +52498,7 @@ Content-Disposition: form-data; name="file[0]"; filename="image.png"
 					break
 				end
 				getHumanoid():MoveTo(waypoint.Position)
+logger.moveSource("Path")
 
 				while distanceTo(waypoint.Position, true) > 6 do
 					if not RunService.Heartbeat:Wait() then
@@ -52457,6 +52589,7 @@ Content-Disposition: form-data; name="file[0]"; filename="image.png"
 
 			if distanceTo(target) > 4 then
 				getHumanoid():MoveTo(target)
+			logger.moveSource("Corner")
 			end
 
 			local triangulating = true
@@ -52480,6 +52613,7 @@ Content-Disposition: form-data; name="file[0]"; filename="image.png"
 		local function walkOnto(targetObject, trackedKey)
 			if distanceTo(targetObject.Position, true) > 4 then
 				getHumanoid():MoveTo(targetObject.Position)
+			logger.moveSource("Dupe")
 			end
 
 			local now = os.clock()
@@ -52514,7 +52648,9 @@ Content-Disposition: form-data; name="file[0]"; filename="image.png"
 		end
 
 		collectTarget = function(options)
+			logger.startPick(options)
 			local targetKind, targetObject = pickTarget(options)
+			logger.finishPick(targetKind,targetObject)
 			if targetKind and targetKind ~= "Token" and targetKind ~= "Petal" and targetKind ~= "Precise2Convert" then
 				logger.observe("Target / " .. tostring(targetKind), 3)
 			elseif not targetKind and not options.ignoreflower and (not nextMoveTime or nextMoveTime < os.clock()) then
@@ -52635,6 +52771,7 @@ Content-Disposition: form-data; name="file[0]"; filename="image.png"
 						nextMoveTime = os.clock() + (travelTime > 1 and 1 or travelTime)
 						logger.observe("Walk / Field point", math.min(travelTime, 1), target)
 						getHumanoid():MoveTo(target)
+					logger.moveSource("Field")
 					else
 						logger.observe("Waiting / Already nearby", 0.24)
 						nextMoveTime = os.clock() + 0.2
