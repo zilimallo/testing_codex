@@ -8784,7 +8784,10 @@ do
 		if not aura and (not c.sawPrep or count==2) then status("Waiting for aura") return end
 		local delay=math.clamp(tonumber(c.sawDelay) or 0,0,45)
 		if count==2 and (not start or now<start+delay) then status("Ready - waiting for delay") return end
-		if now-v.last<10 or (cache.Materials.Stinger and os.time()-cache.Materials.Stinger<=10) then
+		-- Use elapsed time for our own requests. A restored or external timestamp has only whole seconds.
+		local stamp=cache.Materials.Stinger
+		local externalCooldown=stamp and stamp~=v.lastStamp and os.time()-stamp<=10
+		if now-v.last<10 or externalCooldown then
 			status("Stinger cooldown") return
 		end
 		v.last,v.pending=now,count
@@ -8793,7 +8796,9 @@ do
 			status("Stinger unavailable")
 			return
 		end
-		cache.Materials.Stinger=os.time()
+		v.last=os.clock()
+		v.lastStamp=os.time()
+		cache.Materials.Stinger=v.lastStamp
 		status(count==2 and "Activation requested" or "Building Saw progress")
 		logger.log("Using material:","Stinger")
 		saveConfig(true)
