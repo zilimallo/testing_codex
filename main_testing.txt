@@ -45765,11 +45765,30 @@ Content-Disposition: form-data; name="payload_json"
 		end
 	end
 
-	discord.SendGraph = function(v121, isTest)
+	-- The dashboard expects a dense JSON array. Keep the webhook's string keys intact.
+	function discord.honeySeries(history)
+		local values={}
+		for i=0,180 do
+			local value=history[tostring(i)]
+			if type(value)=="number" then table.insert(values,value) end
+		end
+		return values
+	end
+
+	function discord.dashboardPost(request,context)
+		local ok,response=pcall(http_request,request)
+		local code=ok and type(response)=="table" and tonumber(response.StatusCode)
+		if code and code>=200 and code<300 and response.Success~=false then return true end
+		local reason=code and ("HTTP "..code) or "Network error"
+		logger.warn(context,reason)
+		return false,reason
+	end
+
+	discord.SendGraph = function(v121, isTest, dashboardOnly)
 		if not (not state.disconnect and not ((not cfg.webhook.graph or cfg.webhook.graphurl == "") and (not cfg.webhook.dashboard or cfg.webhook.key == ""))) then
 			return
 		end
-		local graph = v121.graph
+		local graph = dashboardOnly and deepCopy(v121.graph) or v121.graph
 		local value = localPlayer.CoreStats.Honey.Value
 
 		if not graph.honey_values["0"] then
@@ -45782,13 +45801,18 @@ Content-Disposition: form-data; name="payload_json"
 
 		local now = os.time()
 		local start = v121.start
-		local sessionSeconds = now - (start or os.time())
+		local sessionSeconds = math.max(1,now - (start or now))
 		local sessionHoney = value - state.honeyatstart
 		local improved = value - graph.honey_values["0"] > (state.honey_earned or 0)
-		local averageDelta = state.honey_average and sessionHoney / sessionSeconds * 3600 - state.honey_average or 0
+		local averageDelta = state.honey_average and state.honey_average~=0 and sessionHoney / sessionSeconds * 3600 - state.honey_average or 0
 		local changeText = averageDelta == 0 and "(+0%)" or averageDelta > 0 and "(+" .. math.floor(averageDelta * 100 / math.abs(state.honey_average)) .. "%)" or "(" .. math.floor(averageDelta * 100 / math.abs(state.honey_average)) .. "%)"
-		state.honey_earned = value - graph.honey_values["0"]
-		state.honey_average = sessionHoney / sessionSeconds * 3600
+		local earned=value-graph.honey_values["0"]
+		local average=sessionHoney/sessionSeconds*3600
+		if not dashboardOnly then
+			state.honey_earned=earned
+			state.honey_average=average
+		end
+
 		local planterList = {}
 
 		for _, planter in ipairs(tracked.planters) do
@@ -45829,8 +45853,8 @@ Content-Disposition: form-data; name="payload_json"
 			session_time = sessionSeconds,
 			hour_increase = improved,
 			honey_change = changeText,
-			honey_earned = state.honey_earned,
-			honey_average = state.honey_average,
+			honey_earned = earned,
+			honey_average = average,
 			statsold = discord.statsold,
 			stats = discord.stats,
 			planters = planterList,
@@ -45871,9 +45895,10 @@ Content-Disposition: form-data; name="payload_json"
 
 		table.sort(statusTimes)
 
+		local intervalEnd=dashboardOnly and math.clamp(now-v121.hourstart,0,3600) or 3600
 		for i, statusTime in ipairs(statusTimes) do
 			local status = payload.status_changes[tostring(statusTime)]
-			local nextTime = statusTimes[i + 1] or 3600
+			local nextTime = statusTimes[i + 1] or intervalEnd
 
 			if status ~= 1 then
 				if status ~= 2 then
@@ -45899,8 +45924,9 @@ Content-Disposition: form-data; name="payload_json"
 		end
 
 		if not (not cfg.webhook.dashboard or cfg.webhook.key == "") then
-			local ok, result = pcall(function()
+			local ok, result, reason = pcall(function()
 				local copy = deepCopy(payload)
+				copy.honey_12h=discord.honeySeries(graph.honey_12h)
 				copy.roblox_account_id = tostring(localPlayer.UserId)
 				copy.hidebranding = nil
 
@@ -45939,7 +45965,7 @@ Content-Disposition: form-data; name="payload_json"
 					end
 				end
 
-				httprequest({
+				return discord.dashboardPost({
 					Headers = { ["Content-Type"] = "application/json", ["X-API-Key"] = cfg.webhook.key },
 					Method = "POST",
 					Url = "https://api.gumtune.net/graph",
@@ -45947,12 +45973,17 @@ Content-Disposition: form-data; name="payload_json"
 				}, "Failed to send graph to dashboard:")
 			end)
 
+			if dashboardOnly then
+				if not ok then return false,"Could not prepare graph" end
+				return result,reason
+			end
 			if not ok then
 				task.wait()
 				logger.warn(result)
 			end
 		end
 
+		if dashboardOnly then return false,"Dashboard disabled" end
 		if _G.serverurl and not (not cfg.webhook.graph or cfg.webhook.graphurl == "") then
 			local identifyexecutor_ = identifyexecutor and identifyexecutor()
 			local graphImage = nil
@@ -46143,6 +46174,12 @@ Content-Disposition: form-data; name="file[0]"; filename="image.png"
 	end
 
 	discord.SendDashboard = function()
+	local failure
+	local function sendPart(request,context)
+		local sent,reason=discord.dashboardPost(request,context)
+		if not sent and not failure then failure=reason end
+		return sent
+	end
 		if cfg.webhook.key == "" or state.disconnect then
 			return
 		end
@@ -46158,7 +46195,11 @@ Content-Disposition: form-data; name="file[0]"; filename="image.png"
 				return true
 			end
 
-			if not httprequest({
+			if response.StatusCode~=404 then
+				failure="Account HTTP "..tostring(response.StatusCode)
+				return false
+			end
+			if not sendPart({
 				Headers = { ["Content-Type"] = "application/json", ["X-API-Key"] = cfg.webhook.key },
 				Method = "POST",
 				Url = "https://api.gumtune.net/accounts",
@@ -46175,13 +46216,13 @@ Content-Disposition: form-data; name="file[0]"; filename="image.png"
 			logger.warn(result)
 		end
 
-		if not result then
-			return
+		if not ok or not result then
+			return false,failure or "Account unavailable"
 		end
 
 		local ok2, result2 = pcall(function()
 			local start = state.start
-			local elapsed = os.clock() - start
+			local elapsed = math.max(1,os.clock() - start)
 			local sessionHoney = localPlayer.CoreStats.Honey.Value - state.honeyatstart
 
 			local payload = {
@@ -46764,7 +46805,7 @@ Content-Disposition: form-data; name="file[0]"; filename="image.png"
 				auto_progression_route = routeList,
 			}
 
-			httprequest({
+			sendPart({
 				Headers = { ["Content-Type"] = "application/json", ["X-API-Key"] = cfg.webhook.key },
 				Method = "POST",
 				Url = "https://api.gumtune.net/macro-stats",
@@ -46773,7 +46814,7 @@ Content-Disposition: form-data; name="file[0]"; filename="image.png"
 
 			local currentInventory = inventory:Fetch()
 			if not currentInventory then
-				return
+				return false
 			end
 
 			if not inventory.start then
@@ -46808,7 +46849,7 @@ Content-Disposition: form-data; name="file[0]"; filename="image.png"
 				inventoryPayload.changes = changes
 			end
 
-			httprequest({
+			sendPart({
 				Headers = { ["Content-Type"] = "application/json", ["X-API-Key"] = cfg.webhook.key },
 				Method = "POST",
 				Url = "https://api.gumtune.net/inventory",
@@ -46988,7 +47029,7 @@ Content-Disposition: form-data; name="file[0]"; filename="image.png"
 				end
 			end
 
-			httprequest({
+			sendPart({
 				Headers = { ["Content-Type"] = "application/json", ["X-API-Key"] = cfg.webhook.key },
 				Method = "POST",
 				Url = "https://api.gumtune.net/hive-state",
@@ -47008,18 +47049,23 @@ Content-Disposition: form-data; name="file[0]"; filename="image.png"
 				})
 			end
 
-			httprequest({
+			sendPart({
 				Headers = { ["Content-Type"] = "application/json", ["X-API-Key"] = cfg.webhook.key },
 				Method = "POST",
 				Url = "https://api.gumtune.net/sticker-index",
 				Body = HttpService:JSONEncode(stickerPayload),
 			}, "Failed to send sticker index to dashboard:")
+		return true
 		end)
 
 		if not ok2 then
 			task.wait()
 			logger.warn(result2)
 		end
+	if not ok2 or not result2 or failure then
+		return false,failure or "Incomplete dashboard data"
+	end
+	return true
 	end
 
 	discord.Items = function(reportChanges)
@@ -71138,7 +71184,7 @@ more accurate dodging]],
 				webhookFolder.Toggle(true, true)
 
 				graphFolder.AddSwitch("Enabled", function(n)
-					discord:GraphStart(n)
+					discord:GraphStart(n or webhook2.dashboard)
 					watchAlerts(n)
 				end, "webhook", "graph")
 
@@ -71164,7 +71210,7 @@ more accurate dodging]],
 				graphFolder.Toggle(true, true)
 
 				dashboardFolder.AddSwitch("Enabled", function(enabled)
-					discord:GraphStart(enabled)
+					discord:GraphStart(enabled or webhook2.graph)
 					watchAlerts(enabled)
 
 					if not (not enabled or inventory.start) then
@@ -71190,6 +71236,40 @@ more accurate dodging]],
 					saveConfig()
 				end, webhook2.key, true)
 
+				local function manualDashboard(graphOnly)
+					local title=graphOnly and "Dashboard graph" or "Dashboard sync"
+					if not webhook2.dashboard or not string.find(webhook2.key or "","%S") then
+						ui.Notify(title,"Enable Dashboard and enter your API key first.")
+						return
+					end
+					if state.disconnect then ui.Notify(title,"Disconnected.") return end
+					if graphOnly and (not discord.hourstart or not discord.graph or not next(discord.graph.honey_12h or {})) then
+						ui.Notify(title,"Waiting for the first honey sample.")
+						return
+					end
+					if discord.manualBusy then ui.Notify(title,"Send in progress.") return end
+					local key=graphOnly and "lastManualGraph" or "lastManualSync"
+					if os.clock()-(discord[key] or -10)<10 then
+						ui.Notify(title,"Wait 10s between sends.")
+						return
+					end
+					discord.manualBusy=true
+					discord[key]=os.clock()
+					task.spawn(function()
+						local ok,sent,reason=pcall(function()
+							if graphOnly then return discord:SendGraph(true,true) end
+							return discord:SendDashboard()
+						end)
+						discord.manualBusy=false
+						if ok and sent then
+							ui.Notify(title,graphOnly and "Graph sent." or "Dashboard synced.")
+						else
+							ui.Notify(title,"Send failed. "..(ok and reason or "Check your connection and settings."))
+						end
+					end)
+				end
+				dashboardFolder.AddButton("Send Graph Now",function() manualDashboard(true) end,150)
+				dashboardFolder.AddButton("Sync Dashboard Now",function() manualDashboard(false) end,170)
 				dashboardFolder.AddLabel("Made by rosegoldisntgay")
 
 				dashboardFolder.AddButton("Copy Link", function()
