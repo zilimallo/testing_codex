@@ -2314,7 +2314,7 @@ do
 		end
 
 		local HUD_W = math.clamp(ScreenGui.AbsoluteSize.X - 24, 300, 364)
-		local HUD_H = 254
+		local HUD_H = 302
 		local HUD_COLLAPSED_H = 26
 		local hudCollapsed = false
 		local hudHistory = {}
@@ -2450,21 +2450,21 @@ do
 		local tasksLbl = makeHudLine(55, 15, Enum.Font.Gotham, 11, Color3.fromRGB(152, 184, 166), "Active: Idle")
 
 		local diagLines = {}
-		for i=1,4 do
+		for i=1,7 do
 			diagLines[i] = makeHudLine(72+(i-1)*16,15,Enum.Font.Gotham,11,Color3.fromRGB(169,202,223),"")
 		end
 		local divider = Instance.new("Frame")
 		divider.BackgroundColor3 = Color3.fromRGB(60, 69, 82)
 		divider.BackgroundTransparency = 0.45
 		divider.BorderSizePixel = 0
-		divider.Position = UDim2.new(0, 0, 0, 138)
+		divider.Position = UDim2.new(0, 0, 0, 186)
 		divider.Size = UDim2.new(1, 0, 0, 1)
 		divider.ZIndex = 22
 		divider.Parent = hudBody
 
 		local logSlots = {}
 		for i = 1, 3 do
-			logSlots[i] = makeHudLine(144 + (i - 1) * 16, 15, Enum.Font.Gotham, 11, Color3.fromRGB(204, 211, 220), "")
+			logSlots[i] = makeHudLine(192 + (i - 1) * 16, 15, Enum.Font.Gotham, 11, Color3.fromRGB(204, 211, 220), "")
 		end
 
 		local function levelColor(lvl)
@@ -2511,7 +2511,7 @@ do
 		recBtn.Text = "Record"
 		recBtn.Parent = hudBar
 		local motionLbl = makeHudLine(19, 16, Enum.Font.GothamMedium, 11, Color3.fromRGB(180,216,202), "")
-		local fileLbl = makeHudLine(199, 17, Enum.Font.Gotham, 11, Color3.fromRGB(192,198,208), "Record starts a local log. Stop saves it.")
+		local fileLbl = makeHudLine(247, 17, Enum.Font.Gotham, 11, Color3.fromRGB(192,198,208), "Record starts a local log. Stop saves it.")
 		local rec = { active=false, lines={}, part=1, busy=false }
 		local motion = { fps=0, frames=0, stalls=0, speed=0, idle=0, last=0, lastStats=0 }
 		local activity = { label="", expires=0, modeUntil=0, started=0 }
@@ -2526,6 +2526,150 @@ do
 			table.insert(rec.lines, line)
 		end
 
+		-- Local observations only. A passive icon is not evidence of activation.
+		local sawProbe = {}
+		local function resetSaw()
+			sawProbe = {seen=setmetatable({}, {__mode="k"}), nextRead=0, nextGrid=0}
+		end
+		resetSaw()
+		
+		local function sawSignal(name, data)
+			if not (rec.active or logger.hudVisible) or type(data)~="table" then return end
+			local value = type(data.Values)=="table" and data.Values[1] or nil
+			local action=type(data.Action)=="string" and data.Action or "?"
+			local raw=type(value)=="number" and tostring(value) or "?"
+			local msg=name.." "..action.." value1="..raw
+			if name=="Star Saw" then
+				sawProbe.eventAt=os.clock()
+				sawProbe.event=action.." "..raw
+			end
+			if sawProbe[name]~=msg then
+				sawProbe[name]=msg
+				appendEvent("ABILITY",msg)
+			end
+		end
+		logger.observeStars=function(data)
+			if type(data)~="table" then return end
+			sawSignal("Star Saw",data["Star Saw"] or data.StarSaw)
+			sawSignal("Scorching Star",data["Scorching Star"])
+		end
+		
+		local function sawAlerts(now)
+			local gui=localPlayer.PlayerGui:FindFirstChild("ScreenGui")
+			local alerts=gui and gui:FindFirstChild("Alerts")
+			if not alerts then return end
+			local p=sawProbe
+			for _,label in ipairs(alerts:GetChildren()) do
+				if label:IsA("TextLabel") or label:IsA("TextButton") then
+					local msg=label.Text
+					if msg~="" and p.seen[label]~=msg then
+						p.seen[label]=msg
+						local event
+						if string.find(msg,"from Star Saw",1,true) then
+							if string.find(msg,"Stinger",1,true) then event="refund"
+							elseif string.find(msg,"Honey",1,true) then event="honey" end
+						elseif string.find(msg,"Activated",1,true) and string.find(msg,"Stinger",1,true) then
+							event="stinger"
+						end
+						if event and p.primed then
+							if event~="honey" or not p.honey or now-p.honey>2 then
+								appendEvent("SAW_ALERT",event)
+							end
+							p[event]=now
+						end
+					end
+				end
+			end
+			p.primed=true
+		end
+		
+		local function sampleSaw(now)
+			local p=sawProbe
+			if now<p.nextRead then return end
+			p.nextRead=now+0.5
+			sawAlerts(now)
+			local pg=state and state.passivesgrid
+			local bg=state and state.boostsgrid
+			local tiles={}
+			local iconText,format,bar="?",pg and "absent" or "?",nil
+			local scor=bg and "off" or "?"
+			local sting=bg and "off" or "?"
+			local function readGrid(grid,passive)
+				if not grid then return end
+				for _,child in ipairs(grid:GetChildren()) do
+					local box=child:FindFirstChild("BG")
+					local icon=box and box:FindFirstChild("Icon")
+					if not icon then continue end
+					local image=icon.Image
+					local id=string.match(image,"[?&]id=(%d+)") or string.match(image,"(%d+)")
+					if not id then continue end
+					if passive then
+						local label=box:FindFirstChild("Text")
+						local raw=label and string.sub(string.gsub(label.Text,"%c"," "),1,16) or ""
+						if raw=="" then raw="-" end
+						if rec.active and now>=p.nextGrid then table.insert(tiles,id.."="..raw) end
+						if id=="5101566678" then
+							iconText=raw
+							format=image=="http://www.roblox.com/asset/?id=5101566678" and "exact" or "alternate"
+							if icon.ImageTransparency>=1 or not icon.Visible or not child.Visible then format..="/hidden" end
+						end
+					elseif id=="2314214749" and child.Visible then
+						sting="on"
+						local meter=box:FindFirstChild("Bar")
+						if meter then bar=meter.Size.Y.Scale end
+					elseif id=="5101329167" and child.Visible then scor="on" end
+				end
+			end
+			readGrid(pg,true)
+			readGrid(bg,false)
+			if rec.active and now>=p.nextGrid then
+				p.nextGrid=now+3
+				table.sort(tiles)
+				local grid=table.concat(tiles," ")
+				if grid~=p.grid then
+					appendEvent("PASSIVES",grid~="" and grid or "no tiles")
+					p.grid=grid
+				end
+			end
+			if scor~=p.scor then
+				p.scorAt=scor=="on" and p.scor=="off" and now or nil
+				p.scor=scor
+			end
+			if sting~=p.sting then
+				p.stingAt=sting=="on" and p.sting=="off" and now or nil
+				p.sting=sting
+			end
+			local count="?"
+			if gameApi and gameApi.ClientStatCache then
+				local ok,eggs=pcall(gameApi.Cache,gameApi,"Eggs")
+				if ok and type(eggs)=="table" and type(eggs.Stinger)=="number" then count=tostring(eggs.Stinger) end
+			end
+			local function age(t) return t and string.format(" +%.1fs",now-t) or "" end
+			local progress=state and state.scorchingTokens
+			local saw=p.refund and now-p.refund<=3 and "refund" or p.honey and now-p.honey<=2 and "honey" or "?"
+			local raw=p.eventAt and now-p.eventAt<3 and p.event or iconText
+			diagLines[5].Text=string.format("Scorch %s%s  |  Tokens %s/30",scor,age(p.scorAt),tostring(progress or "?"))
+			diagLines[6].Text=string.format("Saw raw %s  |  Icon %s  |  Hit %s",raw,format,saw)
+			diagLines[7].Text=string.format("Stinger x%s  |  Buff %s%s",count,sting,age(p.stingAt))
+			if rec.active then
+				local m=cfg and cfg.toys and cfg.toys.materials2 and cfg.toys.materials2.Stinger or {}
+				local flags=string.format("auto=%s enabled=%s until=%s scorch=%s interval=%s/%s",
+					tostring(cfg and cfg.toys and cfg.toys.materials),tostring(m[1]),tostring(m[7]),tostring(m[5]),tostring(m[3]),tostring(m[2]))
+				if flags~=p.flags then appendEvent("SAW_CONFIG",flags) p.flags=flags end
+				local requested=cache and cache.Materials and cache.Materials.Stinger
+				if requested and p.checked and requested~=p.requested then appendEvent("STINGER","request recorded") end
+				p.checked,p.requested=true,requested
+				appendEvent("STAR",table.concat({diagLines[5].Text,diagLines[6].Text,diagLines[7].Text,"iconText="..iconText,
+					"barY="..(bar and string.format("%.3f",bar) or "?"),"abilityFeed="..tostring(tokenSys and tokenSys.abilityHooked or false)}," | "))
+			end
+		end
+		local function safeSampleSaw(now)
+			local ok=pcall(sampleSaw,now)
+			if not ok then
+				diagLines[5].Text,diagLines[6].Text,diagLines[7].Text="Star data unavailable","",""
+				if not sawProbe.failed then appendEvent("STAR","read failed") sawProbe.failed=true end
+			end
+		end
 		local function storeLog()
 			if rec.busy or #rec.lines == 0 then return end
 			rec.busy = true
@@ -2575,6 +2719,7 @@ do
 			rec.base = "atlas/activity-" .. os.date("%Y%m%d-%H%M%S") .. "-" .. tostring(math.floor(now*1000))
 			rec.start, rec.lines, rec.part, rec.stalls = now, {}, 1, motion.stalls
 			rec.active = true
+			resetSaw()
 			motion.lastStats = 0
 			fileLbl.Text = "Recording locally  /  Stop to save in atlas"
 			appendEvent("START", hudAction)
@@ -2798,6 +2943,7 @@ do
 				end
 				table.sort(names)
 				tasksLbl.Text = "Active  " .. (#names>0 and table.concat(names,", ") or "-")
+				safeSampleSaw(now)
 				appendEvent("SAMPLE", table.concat({action,metrics,meta,readTrace(now),tasksLbl.Text}," | "))
 				motion.lastStats = now
 			end
@@ -2831,6 +2977,7 @@ do
 					local ok = pcall(sample, os.clock())
 					if not ok then actionLbl.Text = "Waiting for data" hudTitle.Text = "Waiting for data" end
 				else
+					if sawProbe.primed or sawProbe.checked then resetSaw() end
 					trace.key,trace.kind,trace.co,trace.at,trace.moveAt=nil,nil,nil,-100,-100
 					table.clear(trace.changes)
 					motion.prev, motion.root, motion.frames, fpsStart = nil,nil,0,os.clock()
@@ -8272,6 +8419,7 @@ do
 			local original
 			original = hookfunction(handler, newcclosure(function(abilities, ...)
 				if state and type(abilities) == "table" then
+					if logger and logger.observeStars then pcall(logger.observeStars,abilities) end
 					local scorching = abilities["Scorching Star"]
 
 					if scorching then
