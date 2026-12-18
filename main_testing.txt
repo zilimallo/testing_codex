@@ -2561,6 +2561,10 @@ do
 		for i,label in ipairs(diagLines) do row(i<=4 and "Token decisions" or "Star Saw",label) end
 		local syncLine=makeHudLine(0,16,Enum.Font.Gotham,11,Color3.fromRGB(255,211,127),"")
 		row("Star Saw",syncLine)
+		local delayLine=makeHudLine(0,16,Enum.Font.Gotham,11,Color3.fromRGB(169,202,223),"")
+		local modeLine=makeHudLine(0,16,Enum.Font.Gotham,11,Color3.fromRGB(169,202,223),"")
+		row("Star Saw",delayLine)
+		row("Star Saw",modeLine)
 		local lists={}
 		for _,name in ipairs(sections) do
 			if sources[name] then
@@ -2804,19 +2808,38 @@ do
 			local progress=state and state.scorchingTokens
 			local saw=p.refund and now-p.refund<=3 and "refund" or p.honey and now-p.honey<=2 and "honey" or "?"
 			local raw=p.eventAt and now-p.eventAt<3 and p.event or iconText
+			local c=cfg.toys
+			local m=c.materials2 and c.materials2.Stinger or {}
+			local delay=math.clamp(tonumber(c.sawDelay) or 0,0,45)
+			local aura,start,source
+			if tokenSys and tokenSys.sawWindow then aura,start,source=tokenSys.sawWindow(m,now) end
+			local elapsed=start and math.max(0,now-start)
+			local remaining=elapsed and math.max(0,delay-elapsed)
+			local function secs(v) return v and string.format("%.1fs",v) or "-" end
+			local function flag(x) return x and "ON" or "OFF" end
+			local function counter(x)
+				local n=tonumber(x)
+				return (n==0 or n==1 or n==2) and tostring(n).."/3" or "?"
+			end
+			local status=c.sawSync and (tokenSys and tokenSys.sawState and tokenSys.sawState.status or "Waiting for farm") or "Off"
+			local timing=string.format("delay=%s elapsed=%s remaining=%s source=%s aura=%s sync=%s prep=%s repeat=%s status=%s",delay,secs(elapsed),secs(remaining),source or "-",aura or "-",flag(c.sawSync),flag(c.sawPrep),flag(c.sawRepeat),status)
+			delayLine.Text=string.format("%s %s  |  Delay %ss  |  Left %s",aura or "Idle",secs(elapsed),delay,secs(remaining))
+			modeLine.Text="Pre-stack "..flag(c.sawPrep).."  |  Reactivate "..flag(c.sawRepeat).."  |  "..(source or "-")
+			if aura=="Scorching" and start then p.scorAt=start end
 			diagLines[5].Text=string.format("Scorch %s%s  |  Tokens %s/30",scor,age(p.scorAt),tostring(progress or "?"))
-			diagLines[6].Text=string.format("Saw raw %s  |  Icon %s  |  Hit %s",raw,format,saw)
+			diagLines[6].Text=string.format("Saw %s  |  Icon %s  |  Hit %s",counter(iconText),format,saw)
 			diagLines[7].Text=string.format("Stinger x%s  |  Buff %s%s",count,sting,age(p.stingAt))
 			if rec.active then
-				local m=cfg and cfg.toys and cfg.toys.materials2 and cfg.toys.materials2.Stinger or {}
+
 				local flags=string.format("auto=%s enabled=%s until=%s scorch=%s interval=%s/%s",
 					tostring(cfg and cfg.toys and cfg.toys.materials),tostring(m[1]),tostring(m[7]),tostring(m[5]),tostring(m[3]),tostring(m[2]))
+				flags..=string.format(" sync=%s delay=%s prep=%s repeat=%s pop=%s gummy=%s",flag(c.sawSync),delay,flag(c.sawPrep),flag(c.sawRepeat),flag(m[4]),flag(m[6]))
 				if flags~=p.flags then appendEvent("SAW_CONFIG",flags) p.flags=flags end
 				local requested=cache and cache.Materials and cache.Materials.Stinger
 				if requested and p.checked and requested~=p.requested then appendEvent("STINGER","request recorded") end
 				p.checked,p.requested=true,requested
 				appendEvent("STAR",table.concat({diagLines[5].Text,diagLines[6].Text,diagLines[7].Text,"iconText="..iconText,
-					"barY="..(bar and string.format("%.3f",bar) or "?"),"abilityFeed="..tostring(tokenSys and tokenSys.abilityHooked or false)}," | "))
+					timing,"raw="..raw,"barY="..(bar and string.format("%.3f",bar) or "?"),"abilityFeed="..tostring(tokenSys and tokenSys.abilityHooked or false)}," | "))
 			end
 		end
 		local function safeSampleSaw(now)
@@ -8643,6 +8666,10 @@ do
 			local original
 			original = hookfunction(handler, newcclosure(function(abilities, ...)
 				if state and type(abilities) == "table" then
+					local fired=abilities["Scorching Star"]
+					if type(fired)=="table" and fired.Action=="Use" and tokenSys.noteAura then
+						tokenSys.noteAura("Scorching",os.clock(),"event")
+					end
 					local saw=abilities["Star Saw"] or abilities.StarSaw
 					if type(saw)=="table" and saw.Action=="Use" and tokenSys.sawUsed then tokenSys.sawUsed(os.clock()) end
 					if logger and logger.observeStars then pcall(logger.observeStars,abilities) end
@@ -8671,6 +8698,28 @@ do
 
 	-- Star Saw sync: only the normal Toys material loop may issue a request.
 	tokenSys.sawAuras = {}
+	-- Anchor each cycle to the ability event. Icon recreation must not restart it.
+	tokenSys.sawSources={}
+	function tokenSys.noteAura(name,now,source)
+		local start=tokenSys.sawAuras[name]
+		if start and now-start<45 then
+			if source~="event" or tokenSys.sawSources[name]=="event" then return end
+		end
+		tokenSys.sawAuras[name]=now
+		tokenSys.sawSources[name]=source
+		local v=tokenSys.sawState
+		if v and v.aura==name and v.cycle==start and start and now-start<45 then
+			v.cycle=now
+		end
+	end
+	function tokenSys.sawWindow(m,now)
+		if not buffs then return end
+		local aura=m[5] and buffs["Scorching Star Aura"] and "Scorching" or m[4] and buffs["Pop Star Aura"] and "Pop" or m[6] and buffs["Gummy Star Aura"] and "Gummy" or nil
+		if not aura then return end
+		local start=tokenSys.sawAuras[aura]
+		if not start or now-start>=45 then return aura,nil,"unknown" end
+		return aura,start,tokenSys.sawSources[aura] or "icon"
+	end
 	function tokenSys.sawUsed(now)
 		local v=tokenSys.sawState
 		if v then
@@ -8698,8 +8747,12 @@ do
 			status("Select Stinger + Until + aura")
 			return
 		end
-		local aura=m[5] and buffs["Scorching Star Aura"] and "Scorching" or m[4] and buffs["Pop Star Aura"] and "Pop" or m[6] and buffs["Gummy Star Aura"] and "Gummy" or nil
-		local start=aura and tokenSys.sawAuras[aura] or nil
+		local aura,start=tokenSys.sawWindow(m,now)
+		if not aura and m[5] and tokenSys.sawAuras.Scorching and now-tokenSys.sawAuras.Scorching<45 then
+			status("Waiting for aura icon")
+			return
+		end
+
 		if v.cycle~=start or v.aura~=aura then
 			v.cycle,v.aura,v.done=start,aura,false
 		end
@@ -42157,7 +42210,7 @@ do
 						buffs["Pop Star Aura"] = true
 						buffs.Graph.popstar = child.BG.Text
 					elseif iconId == "5101329167" then
-						tokenSys.sawAuras.Scorching=os.clock()
+						tokenSys.noteAura("Scorching",os.clock(),"icon")
 						buffs["Scorching Star Aura"] = child.BG.Text
 						buffs.Graph.scorchingstar = child.BG.Text
 					elseif iconId == "5101329457" then
@@ -42241,7 +42294,8 @@ do
 						buffs.Graph.popstar = nil
 					elseif iconId == "5101329167" then
 						tokenSys.sawAuras.Scorching=nil
-						buffs["Scorching Star Aura"] = nil
+						if buffs["Scorching Star Aura"]~=child.BG:FindFirstChild("Text") then return end
+
 						buffs.Graph.scorchingstar = nil
 					elseif iconId == "5101329457" then
 						tokenSys.sawAuras.Gummy=nil
