@@ -108,6 +108,7 @@ local cfg = {
 		smileytime = 4,
 		smileyminduped = 5,
 		smileyadaptive = true,
+		smileybuffer = 2.5,
 		farmcombococonuts = true,
 		combofield = false,
 		comboamount = 0,
@@ -2646,7 +2647,7 @@ do
 			refreshGroups()
 		end)
 		refreshGroups()
-		local eventGroup={ACTION="Activity",END="Activity",RESULT="Activity",STALL="Movement",MOVE="Movement",PICK="Token decisions",STAR="Star Saw",ABILITY="Star Saw",PASSIVES="Star Saw",SAW_CONFIG="Star Saw",STINGER="Star Saw",SAW_ALERT="Star Saw",SYNC="Star Saw",STINGER_OWNER="Star Saw"}
+		local eventGroup={SMILEY="Dupes & Smiley",ACTION="Activity",END="Activity",RESULT="Activity",STALL="Movement",MOVE="Movement",PICK="Token decisions",STAR="Star Saw",ABILITY="Star Saw",PASSIVES="Star Saw",SAW_CONFIG="Star Saw",STINGER="Star Saw",SAW_ALERT="Star Saw",SYNC="Star Saw",STINGER_OWNER="Star Saw"}
 		local function appendEvent(kind, text)
 			if not rec.active or #rec.lines >= 4000 then return end
 			if eventGroup[kind] and not enabled(eventGroup[kind]) then return end
@@ -2655,6 +2656,13 @@ do
 			table.insert(rec.lines, line)
 		end
 
+		logger.smileyDecision=function(reason,count,minimum,remaining,travel,bufferSecs)
+			if not rec.active or not enabled("Dupes & Smiley") then return end
+			local function seconds(n) return n and string.format("%.2fs",n) or "?" end
+			appendEvent("SMILEY",string.format("%s %d/%d | Remaining=%s Travel=%s Buffer=%s Emergency=%s",
+				reason,count,minimum,seconds(remaining),seconds(travel),seconds(bufferSecs),
+				remaining and (remaining <= (travel or 0)+bufferSecs and "ON" or "OFF") or "unknown"))
+		end
 		logger.sawStatus=function(msg) appendEvent("SYNC",msg) end
 		local function reportObjects()
 			if not tracked then return end
@@ -8426,22 +8434,23 @@ do
 		end
 
 		if remaining and remaining <= 0 then return false end
+		local bufferSecs=math.clamp(tonumber(farm.smileybuffer) or 2.5,1,5)
+		local travel
 		local slack = math.huge
 		if remaining then
 			local speed = getHumanoid().WalkSpeed
-			-- A stationary character does not imply a long trip or an imminent expiry.
-			local travel = speed > 0 and distanceTo(smileyPos, true) / speed or 0
-			if travel >= remaining then travel = 0 end
-			slack = remaining - travel - 1.25
+			-- Keep the full trip estimate even when the remaining window is short.
+			if speed > 0 then travel = distanceTo(smileyPos, true) / speed end
+			slack = remaining - ((travel or 0) + bufferSecs)
 		elseif waitSecs > 0 then
 			-- No deadline on the visible part. Zero disables this fallback.
 			slack = waitSecs - age
 		end
-		if minimum <= 0 then return true, slack, "min off", 0 end
+		if minimum <= 0 then return true, slack, "min off", 0, remaining, travel, bufferSecs end
 		local count = tokenSys.countDupedInField(smileyPos, obj, minimum)
-		if count >= minimum then return true, slack, "count met", count end
-		if slack <= 0 then return true, slack, remaining and "expiry" or "wait limit", count end
-		return false, slack, "waiting", count
+		if count >= minimum then return true, slack, "count met", count, remaining, travel, bufferSecs end
+		if slack <= 0 then return true, slack, remaining and "expiry" or "wait limit", count, remaining, travel, bufferSecs end
+		return false, slack, "waiting", count, remaining, travel, bufferSecs
 	end
 
 	function tokenSys.pickSmiley(opts)
@@ -53304,9 +53313,10 @@ logger.moveSource("Path")
 				if cfg.autofarm.smileyadaptive then
 					local start = targetObject.Name == true and targetObject.Start or tracked.dupedsmiley[targetObject]
 					local pos = targetObject.Position - Vector3.new(0, 10, 0)
-					local ready, _, reason, count = tokenSys.smileyReady(start, pos, targetObject)
+					local ready, _, reason, count, remaining, travel, bufferSecs = tokenSys.smileyReady(start, pos, targetObject)
 					if not ready then return end
 					if logger.isMonitoring() and logger.setAction then
+						logger.smileyDecision(reason,count,tonumber(cfg.autofarm.smileyminduped) or 5,remaining,travel,bufferSecs)
 						logger.setAction(string.format("Smiley %d/%d (%s)", count, tonumber(cfg.autofarm.smileyminduped) or 5, reason))
 					end
 				end
@@ -67896,7 +67906,9 @@ do
 					watchDupedTokens(n)
 				end, "autofarm", "farmdupedtokens")
 
-				farmFolder.AddSwitch("Adaptive Smiley", nil, "autofarm", "smileyadaptive", { Tooltip = "Pick when the count is met or time runs low.\nNo expiry data: Wait = 0 waits for the count only.\nWait > 0 sets a fallback timeout.\nTurn off for the original wait + count rule." })
+				farmFolder.AddSwitch("Adaptive Smiley", nil, "autofarm", "smileyadaptive", { Tooltip = "Pick when the count is met or remaining time reaches travel time plus the emergency buffer.\nNo expiry data: Wait = 0 waits for the count only.\nWait > 0 sets a fallback timeout.\nTurn off for the original wait + count rule." })
+				cfg.autofarm.smileybuffer=math.clamp(tonumber(cfg.autofarm.smileybuffer) or 2.5,1,5)
+				farmFolder.AddSlider("Smiley Emergency Buffer (secs)", nil, 1, 5, "autofarm", "smileybuffer", { Left = true, Decimal = true })
 				farmFolder.AddSlider("Smiley Token Wait Duration (secs)", nil, 0, 8, "autofarm", "smileytime", { Left = true })
 				farmFolder.AddSlider("Smiley Min Duped Tokens (0 = Off)", function(n)
 					watchDupedTokens((n or 0) > 0)
