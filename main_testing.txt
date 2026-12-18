@@ -46962,9 +46962,10 @@ if discord.syncTicket~=ticket or state.disconnect or not cfg.webhook.dashboard o
 	})
 if discord.syncTicket~=ticket or cfg.webhook.key~=key or not cfg.webhook.dashboard or state.disconnect then return false,"Settings changed" end
 	local code=ok and type(response)=="table" and tonumber(response.StatusCode)
-	if code~=401 then discord.dashboardWarning("Dashboard sync: "..stage,nil) end
 	if not code then return recordFailure("Network error") end
-	if code==404 then
+	-- Atlas account registration uses the same API key. Never upload stats on a rejected registration.
+	if code==401 or code==404 then
+		discord.status("GumTune account","Registering")
 		stage="POST /accounts"
 		local encoded,body=pcall(function()
 			return HttpService:JSONEncode({roblox_account_id=tostring(localPlayer.UserId),roblox_account_name=localPlayer.Name})
@@ -46974,15 +46975,10 @@ if discord.syncTicket~=ticket or cfg.webhook.key~=key or not cfg.webhook.dashboa
 			Headers={["Content-Type"]="application/json",["X-API-Key"]=key},
 			Method="POST",Url="https://api.gumtune.net/accounts",Body=body,
 		}) then return false,table.concat(failures," | ") end
+		if discord.syncTicket~=ticket or cfg.webhook.key~=key or not cfg.webhook.dashboard or state.disconnect then return false,"Settings changed" end
 	elseif code<200 or code>=300 or response.Success==false then
 		local reason="HTTP "..code
-		if code==401 then
-			reason=reason.." (unauthorized)"
-			local body=type(response.Body)=="string" and response.Body:lower() or ""
-			if body:find("invalid api key",1,true) then reason="HTTP 401 (invalid API key)"
-			elseif body:find("missing api key",1,true) then reason="HTTP 401 (missing API key)"
-			elseif body:find("expired api key",1,true) then reason="HTTP 401 (expired API key)" end
-		elseif code==403 then reason=reason.." (access denied)"
+		if code==403 then reason=reason.." (access denied)"
 		elseif code==429 then reason=reason.." (rate limited)" end
 		return recordFailure(reason)
 	end
