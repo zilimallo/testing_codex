@@ -45522,7 +45522,7 @@ do
 		local identifyexecutor_ = identifyexecutor and identifyexecutor()
 		local honeyImage = nil
 
-		if _G.serverurl and not (not identifyexecutor_ or not string.find(identifyexecutor_, "Delta") and not string.find(identifyexecutor_, "VegaX") and not string.find(identifyexecutor_, "Codex") and not string.find(identifyexecutor_, "Volt") and not string.find(identifyexecutor_, "Velocity") and not string.find(identifyexecutor_, "Swift")) then
+		if not isTest and _G.serverurl and not (not identifyexecutor_ or not string.find(identifyexecutor_, "Delta") and not string.find(identifyexecutor_, "VegaX") and not string.find(identifyexecutor_, "Codex") and not string.find(identifyexecutor_, "Volt") and not string.find(identifyexecutor_, "Velocity") and not string.find(identifyexecutor_, "Swift")) then
 			honeyImage = httprequest({
 				Method = "POST",
 				Url = getUrl("honey", true),
@@ -45719,7 +45719,7 @@ do
 					message[k] = payloadValue
 				end
 
-				if _G.serverurl then
+				if not isTest and _G.serverurl then
 					response = http_request({
 						Method = "POST",
 						Url = getUrl("honey/message", true),
@@ -45784,20 +45784,77 @@ Content-Disposition: form-data; name="payload_json"
 		return values
 	end
 
+	discord.authWarnings={}
+	function discord.dashboardWarning(context,reason)
+		if reason and reason:sub(1,8)=="HTTP 401" then
+			if discord.authWarnings[context]==reason then return end
+			discord.authWarnings[context]=reason
+		else
+			discord.authWarnings[context]=nil
+		end
+		if reason then logger.warn(context,reason) end
+	end
+	
 	function discord.dashboardPost(request,context)
 		local ok,response=pcall(http_request,request)
 		local code=ok and type(response)=="table" and tonumber(response.StatusCode)
-		if code and code>=200 and code<300 and response.Success~=false then return true end
+		if code and code>=200 and code<300 and response.Success~=false then
+			discord.dashboardWarning(context,nil)
+			return true
+		end
 		local reason=code and ("HTTP "..code) or "Network error"
-		logger.warn(context,reason)
+		if code==429 and request.Url=="https://api.gumtune.net/graph" then
+			local retry
+			for name,value in pairs(response.Headers or {}) do
+				if string.lower(tostring(name))=="retry-after" then retry=tonumber(value) end
+			end
+			local waitTime=math.max(10,math.ceil(retry or 60))
+			discord.graphNext=os.clock()+waitTime
+			reason=reason.." (wait "..waitTime.."s)"
+		end
+		discord.dashboardWarning(context,reason)
 		return false,reason
 	end
 
-	discord.SendGraph = function(v121, isTest, dashboardOnly)
-		if not (not state.disconnect and not ((not cfg.webhook.graph or cfg.webhook.graphurl == "") and (not cfg.webhook.dashboard or cfg.webhook.key == ""))) then
-			return
+	-- Manual sends target one destination. Scheduled graphs can use both.
+	function discord.postGraph(request,context,manual)
+		local key=request.Headers["X-API-Key"]
+		if discord.graphBusy or os.clock()<(discord.graphNext or 0) then
+			if manual then
+				if discord.graphBusy then return false,"Graph send in progress" end
+				return false,"Wait "..math.ceil(discord.graphNext-os.clock()).."s before sending again"
+			end
+			-- Keep the hourly snapshot without blocking the sampling loop.
+			task.spawn(function()
+				while discord.graphBusy or os.clock()<(discord.graphNext or 0) do
+					task.wait(0.5)
+					if state.disconnect or not cfg.webhook.dashboard or cfg.webhook.key~=key then return end
+				end
+				discord.postGraph(request,context,true)
+			end)
+			return true
 		end
-		local graph = dashboardOnly and deepCopy(v121.graph) or v121.graph
+		discord.graphBusy=true
+		discord.graphNext=os.clock()+10
+		local ok,sent,reason=pcall(discord.dashboardPost,request,context)
+		discord.graphBusy=false
+		if not ok then return false,"Graph request failed" end
+		return sent,reason
+	end
+	
+	discord.SendGraph = function(v121,isTest,dashboardOnly)
+		local toDashboard=(not isTest or dashboardOnly) and cfg.webhook.dashboard and cfg.webhook.key~=""
+		local toDiscord=not dashboardOnly and cfg.webhook.graph and cfg.webhook.graphurl~=""
+		if state.disconnect then return false,"Disconnected" end
+		if not toDiscord and not toDashboard then return false,"Enable the destination and check its settings" end
+		if toDiscord and (type(_G.serverurl)~="string" or not _G.serverurl:find("%S")) then
+			local msg="Missing _G.serverurl. No graph renderer configured."
+			if isTest then return false,msg end
+			logger.warn("Discord graph:",msg)
+			toDiscord=false
+		end
+		if not v121.graph or not v121.hourstart then return false,"Waiting for graph samples" end
+		local graph=isTest and deepCopy(v121.graph) or v121.graph
 		local value = localPlayer.CoreStats.Honey.Value
 
 		if not graph.honey_values["0"] then
@@ -45817,7 +45874,7 @@ Content-Disposition: form-data; name="payload_json"
 		local changeText = averageDelta == 0 and "(+0%)" or averageDelta > 0 and "(+" .. math.floor(averageDelta * 100 / math.abs(state.honey_average)) .. "%)" or "(" .. math.floor(averageDelta * 100 / math.abs(state.honey_average)) .. "%)"
 		local earned=value-graph.honey_values["0"]
 		local average=sessionHoney/sessionSeconds*3600
-		if not dashboardOnly then
+		if not isTest then
 			state.honey_earned=earned
 			state.honey_average=average
 		end
@@ -45851,7 +45908,7 @@ Content-Disposition: form-data; name="payload_json"
 			honey_values = graph.honey_values,
 			backpack_values = graph.backpack_values,
 			static_buff_values = graph.static_buff_values,
-			buff_values = graph.buff_values,
+			buff_values = table.clone(graph.buff_values),
 			gatherTime = graph.gatherTime,
 			convertTime = graph.convertTime,
 			otherTime = graph.otherTime,
@@ -45904,7 +45961,7 @@ Content-Disposition: form-data; name="payload_json"
 
 		table.sort(statusTimes)
 
-		local intervalEnd=dashboardOnly and math.clamp(now-v121.hourstart,0,3600) or 3600
+		local intervalEnd=isTest and math.clamp(now-v121.hourstart,0,3600) or 3600
 		for i, statusTime in ipairs(statusTimes) do
 			local status = payload.status_changes[tostring(statusTime)]
 			local nextTime = statusTimes[i + 1] or intervalEnd
@@ -45932,7 +45989,7 @@ Content-Disposition: form-data; name="payload_json"
 			graph.otherTime = payload.otherTime
 		end
 
-		if not (not cfg.webhook.dashboard or cfg.webhook.key == "") then
+		if toDashboard then
 			local ok, result, reason = pcall(function()
 				local copy = deepCopy(payload)
 				copy.honey_12h=discord.honeySeries(graph.honey_12h)
@@ -45955,7 +46012,7 @@ Content-Disposition: form-data; name="payload_json"
 				end
 
 				for _, buffName in ipairs({ "balloonpollen", "fieldcorruption", "flameheat", "precision", "precisemark" }) do
-					copy.buff_values[buffName] = graph.buff_values2[buffName]
+					copy.buff_values[buffName] = deepCopy(graph.buff_values2[buffName] or {})
 				end
 
 				for k, buffValue in pairs(copy.buff_values) do
@@ -45974,12 +46031,12 @@ Content-Disposition: form-data; name="payload_json"
 					end
 				end
 
-				return discord.dashboardPost({
+				return discord.postGraph({
 					Headers = { ["Content-Type"] = "application/json", ["X-API-Key"] = cfg.webhook.key },
 					Method = "POST",
 					Url = "https://api.gumtune.net/graph",
 					Body = HttpService:JSONEncode(copy),
-				}, "Failed to send graph to dashboard:")
+				}, "Failed to send graph to dashboard:",dashboardOnly)
 			end)
 
 			if dashboardOnly then
@@ -45992,24 +46049,32 @@ Content-Disposition: form-data; name="payload_json"
 			end
 		end
 
-		if dashboardOnly then return false,"Dashboard disabled" end
-		if _G.serverurl and not (not cfg.webhook.graph or cfg.webhook.graphurl == "") then
-			local identifyexecutor_ = identifyexecutor and identifyexecutor()
-			local graphImage = nil
-
-			if not (not identifyexecutor_ or not string.find(identifyexecutor_, "Delta") and not string.find(identifyexecutor_, "VegaX") and not string.find(identifyexecutor_, "Codex") and not string.find(identifyexecutor_, "Volt") and not string.find(identifyexecutor_, "Velocity") and not string.find(identifyexecutor_, "Swift")) then
-				graphImage = httprequest({
-					Method = "POST",
-					Url = getUrl("graph", true),
-					Headers = { ["Content-Type"] = "application/json" },
-					Body = HttpService:JSONEncode(payload),
-				}, "Failed to get graph image:")
+		if not toDiscord then return end
+		local identifyexecutor_ = identifyexecutor and identifyexecutor()
+		local function failed(message)
+			if not isTest then logger.warn("Discord graph:",message) end
+			return false,message
+		end
+		local function post(request)
+			local ok,response=pcall(http_request,request)
+			local code=ok and type(response)=="table" and tonumber(response.StatusCode)
+			if not code or code<200 or code>=300 or response.Success==false then
+				return false,code and "HTTP "..code or "Network error"
 			end
-
+			return true,response.Body
+		end
+		local rendered,graphImage=post({
+			Method="POST",Url=getUrl("graph",true),
+			Headers={["Content-Type"]="application/json"},
+			Body=HttpService:JSONEncode(payload),
+		})
+		if not rendered then return failed("Renderer: "..graphImage) end
+		if type(graphImage)~="string" or graphImage:sub(1,8)~="\137PNG\r\n\26\n" then
+			return failed("Renderer did not return a PNG")
+		end
 			local message = {
 				username = "Atlas BSS",
 				avatar_url = getUrl("icon.png"),
-				webhook = cfg.webhook.graphurl,
 				embeds = {
 					{
 						author = {
@@ -46020,49 +46085,23 @@ Content-Disposition: form-data; name="payload_json"
 					},
 				},
 			}
-
-			if not graphImage then
-				for k, fieldValue in pairs(payload) do
-					message[k] = fieldValue
-				end
-
-				httprequest({
-					Method = "POST",
-					Url = getUrl("graph/message", true),
-					Headers = { ["Content-Type"] = "application/json" },
-					Body = HttpService:JSONEncode(message),
-				}, "Failed to send graph:")
-			else
-				httprequest({
-					Method = "POST",
-					Url = cfg.webhook.graphurl,
-					Headers = { ["Content-Type"] = "multipart/form-data; boundary=boundary" },
-					Body = [[--boundary
-Content-Disposition: form-data; name="payload_json"
-
-]] .. HttpService:JSONEncode({ username = message.username, avatar_url = message.avatar_url, embeds = message.embeds }) .. "\n" .. [[--boundary
-Content-Disposition: form-data; name="file[0]"; filename="image.png"
-]] .. "Content-Type: image/png\n\n" .. graphImage .. "\n--boundary--",
-				}, "Failed to send graph:")
-			end
-		end
-
-		if isTest then
-			if not payload.buff_values.scorchingstar then
-				payload.buff_values.scorchingstar = {}
-			end
-
-			if not payload.buff_values.gummystar then
-				payload.buff_values.gummystar = {}
-			end
-
-			if not payload.buff_values.popstar then
-				payload.buff_values.popstar = {}
-			end
-
-			state.honey_earned = nil
-			state.honey_average = nil
-		end
+local boundary="AtlasGraph"..tostring(os.time())
+local crlf="\r\n"
+local body=table.concat({
+	"--"..boundary,
+	'Content-Disposition: form-data; name="payload_json"',
+	"Content-Type: application/json","",HttpService:JSONEncode(message),
+	"--"..boundary,
+	'Content-Disposition: form-data; name="files[0]"; filename="image.png"',
+	"Content-Type: image/png","",graphImage,"--"..boundary.."--",""
+},crlf)
+local sent,reason=post({
+	Method="POST",Url=cfg.webhook.graphurl,
+	Headers={["Content-Type"]="multipart/form-data; boundary="..boundary},
+	Body=body,
+})
+if not sent then return failed("Discord: "..reason) end
+return true
 	end
 
 	discord.GraphStart = function(v121, enabled)
@@ -46194,7 +46233,7 @@ Content-Disposition: form-data; name="file[0]"; filename="image.png"
 	local function recordFailure(reason)
 		local message=stage.." - "..reason
 		table.insert(failures,message)
-		logger.warn("Dashboard sync:",message)
+		discord.dashboardWarning("Dashboard sync: "..stage,reason)
 		return false,table.concat(failures," | ")
 	end
 	local function sendPart(request)
@@ -46212,6 +46251,7 @@ Content-Disposition: form-data; name="file[0]"; filename="image.png"
 		Headers={["X-API-Key"]=key},
 	})
 	local code=ok and type(response)=="table" and tonumber(response.StatusCode)
+	if code~=401 then discord.dashboardWarning("Dashboard sync: "..stage,nil) end
 	if not code then return recordFailure("Network error") end
 	if code==404 then
 		stage="POST /accounts"
@@ -71221,7 +71261,8 @@ more accurate dodging]],
 				graphUrlBox.Set(webhook2.graphurl)
 
 				graphFolder.AddButton("Send Test", function()
-					discord:SendGraph(true)
+					local ok,sent,reason=pcall(discord.SendGraph,discord,true,false)
+					ui.Notify("Discord graph",ok and sent and "Graph sent." or (ok and reason or "Could not prepare graph."))
 				end, 86)
 
 				graphFolder.Toggle(true, true)
@@ -71249,6 +71290,7 @@ more accurate dodging]],
 				end, "webhook", "dashboard")
 
 				dashboardFolder.AddTextBox("API Key", function(n)
+					if webhook2.key~=n then discord.authWarnings={} end
 					webhook2.key = n
 					saveConfig()
 				end, webhook2.key, true)
@@ -71265,13 +71307,12 @@ more accurate dodging]],
 						return
 					end
 					if discord.manualBusy then ui.Notify(title,"Send in progress.") return end
-					local key=graphOnly and "lastManualGraph" or "lastManualSync"
-					if os.clock()-(discord[key] or -10)<10 then
+					if not graphOnly and os.clock()-(discord.lastManualSync or -10)<10 then
 						ui.Notify(title,"Wait 10s between sends.")
 						return
 					end
 					discord.manualBusy=true
-					discord[key]=os.clock()
+					if not graphOnly then discord.lastManualSync=os.clock() end
 					task.spawn(function()
 						local ok,sent,reason=pcall(function()
 							if graphOnly then return discord:SendGraph(true,true) end
