@@ -46183,52 +46183,59 @@ Content-Disposition: form-data; name="file[0]"; filename="image.png"
 	end
 
 	discord.SendDashboard = function()
-	local failure
-	local function sendPart(request,context)
-		local sent,reason=discord.dashboardPost(request,context)
-		if not sent and not failure then failure=reason end
-		return sent
+	if state.disconnect or not cfg.webhook.dashboard then return false,"Dashboard disabled" end
+	local key=cfg.webhook.key
+	if type(key)~="string" or not key:find("%S") then return false,"Missing API key" end
+	if key:find("^%s") or key:find("%s$") then
+		return false,"Remove spaces around the API key"
 	end
-		if cfg.webhook.key == "" or state.disconnect then
-			return
+	local stage="GET /accounts/{id}"
+	local failures={}
+	local function recordFailure(reason)
+		local message=stage.." - "..reason
+		table.insert(failures,message)
+		logger.warn("Dashboard sync:",message)
+		return false,table.concat(failures," | ")
+	end
+	local function sendPart(request)
+		if state.disconnect or not cfg.webhook.dashboard or cfg.webhook.key~=key then
+			return recordFailure("Settings changed")
 		end
-
-		local ok, result = pcall(function()
-			local response = http_request({
-				Method = "GET",
-				Url = "https://api.gumtune.net/accounts/" .. tostring(localPlayer.UserId),
-				Headers = { ["X-API-Key"] = cfg.webhook.key },
-			})
-
-			if not (not response.Success or not (response.StatusCode == 200 or response.StatusCode == 204)) then
-				return true
-			end
-
-			if response.StatusCode~=404 then
-				failure="Account HTTP "..tostring(response.StatusCode)
-				return false
-			end
-			if not sendPart({
-				Headers = { ["Content-Type"] = "application/json", ["X-API-Key"] = cfg.webhook.key },
-				Method = "POST",
-				Url = "https://api.gumtune.net/accounts",
-				Body = HttpService:JSONEncode({ roblox_account_id = tostring(localPlayer.UserId), roblox_account_name = localPlayer.Name }),
-			}, "Failed to create account in dashboard:") then
-				return
-			end
-
-			return true
+		local sent,reason=discord.dashboardPost(request,"Dashboard "..stage)
+		if not sent then table.insert(failures,stage.." - "..reason) end
+		return sent,reason
+	end
+	-- Never include a user ID, key, raw response or transport exception in diagnostics.
+	local ok,response=pcall(http_request,{
+		Method="GET",
+		Url="https://api.gumtune.net/accounts/"..tostring(localPlayer.UserId),
+		Headers={["X-API-Key"]=key},
+	})
+	local code=ok and type(response)=="table" and tonumber(response.StatusCode)
+	if not code then return recordFailure("Network error") end
+	if code==404 then
+		stage="POST /accounts"
+		local encoded,body=pcall(function()
+			return HttpService:JSONEncode({roblox_account_id=tostring(localPlayer.UserId),roblox_account_name=localPlayer.Name})
 		end)
-
-		if not ok then
-			task.wait()
-			logger.warn(result)
-		end
-
-		if not ok or not result then
-			return false,failure or "Account unavailable"
-		end
-
+		if not encoded then return recordFailure("Could not prepare account") end
+		if not sendPart({
+			Headers={["Content-Type"]="application/json",["X-API-Key"]=key},
+			Method="POST",Url="https://api.gumtune.net/accounts",Body=body,
+		}) then return false,table.concat(failures," | ") end
+	elseif code<200 or code>=300 or response.Success==false then
+		local reason="HTTP "..code
+		if code==401 then
+			reason=reason.." (unauthorized)"
+			local body=type(response.Body)=="string" and response.Body:lower() or ""
+			if body:find("invalid api key",1,true) then reason="HTTP 401 (invalid API key)"
+			elseif body:find("missing api key",1,true) then reason="HTTP 401 (missing API key)"
+			elseif body:find("expired api key",1,true) then reason="HTTP 401 (expired API key)" end
+		elseif code==403 then reason=reason.." (access denied)"
+		elseif code==429 then reason=reason.." (rate limited)" end
+		return recordFailure(reason)
+	end
+	stage="POST /macro-stats"
 		local ok2, result2 = pcall(function()
 			local start = state.start
 			local elapsed = math.max(1,os.clock() - start)
@@ -46819,11 +46826,12 @@ Content-Disposition: form-data; name="file[0]"; filename="image.png"
 				Method = "POST",
 				Url = "https://api.gumtune.net/macro-stats",
 				Body = HttpService:JSONEncode(payload),
-			}, "Failed to send macro stats to dashboard:")
+			})
 
+			stage="POST /inventory"
 			local currentInventory = inventory:Fetch()
 			if not currentInventory then
-				return false
+				return recordFailure("Inventory unavailable")
 			end
 
 			if not inventory.start then
@@ -46863,8 +46871,9 @@ Content-Disposition: form-data; name="file[0]"; filename="image.png"
 				Method = "POST",
 				Url = "https://api.gumtune.net/inventory",
 				Body = HttpService:JSONEncode(inventoryPayload),
-			}, "Failed to send inventory to dashboard:")
+			})
 
+			stage="POST /hive-state"
 			local hivePayload = { roblox_account_id = tostring(localPlayer.UserId), slots = {} }
 			local Honeycomb = gameApi:Cache("Honeycomb")
 			local driveCounts = gameApi:Cache({ "MiscInfo", "DBDrives", "Counts" })
@@ -47043,8 +47052,9 @@ Content-Disposition: form-data; name="file[0]"; filename="image.png"
 				Method = "POST",
 				Url = "https://api.gumtune.net/hive-state",
 				Body = HttpService:JSONEncode(hivePayload),
-			}, "Failed to send hive state to dashboard:")
+			})
 
+			stage="POST /sticker-index"
 			local stickerPayload = { roblox_account_id = tostring(localPlayer.UserId), stickers = {} }
 			local stickerCache = gameApi:Cache()
 			local stickerMap = secureCall(gameApi.StickerStack.GetStickerStackMap, stickerCache)
@@ -47063,17 +47073,12 @@ Content-Disposition: form-data; name="file[0]"; filename="image.png"
 				Method = "POST",
 				Url = "https://api.gumtune.net/sticker-index",
 				Body = HttpService:JSONEncode(stickerPayload),
-			}, "Failed to send sticker index to dashboard:")
+			})
 		return true
 		end)
 
-		if not ok2 then
-			task.wait()
-			logger.warn(result2)
-		end
-	if not ok2 or not result2 or failure then
-		return false,failure or "Incomplete dashboard data"
-	end
+		if not ok2 then return recordFailure("Could not prepare data") end
+		if not result2 or #failures>0 then return false,table.concat(failures," | ") end
 	return true
 	end
 
