@@ -42293,9 +42293,9 @@ do
 						buffs["Pop Star Aura"] = nil
 						buffs.Graph.popstar = nil
 					elseif iconId == "5101329167" then
-						tokenSys.sawAuras.Scorching=nil
+						-- Icon removal clears visibility only. Keep the activation time.
 						if buffs["Scorching Star Aura"]~=child.BG:FindFirstChild("Text") then return end
-
+						buffs["Scorching Star Aura"] = nil
 						buffs.Graph.scorchingstar = nil
 					elseif iconId == "5101329457" then
 						tokenSys.sawAuras.Gummy=nil
